@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>あの広告のゲーム</title>
+<meta name="claude:search" content="スマホ広告でよく見る遊び方のミニゲームを4本まとめたゲーム集。ピン抜き、数字の塔、ゲートラン、色水ソートを各8面、広告なしで遊べる。黄色い背景に大きな絵のタイルが並ぶ。Mini game collection, pull the pin, number tower, crowd runner, water sort puzzle.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<!-- ホーム画面。タイルは main.js が GAMES から作る -->
+<main id="home">
+  <header>
+    <h1>あの広告のゲーム</h1>
+    <p>広告でよく見る遊びを、広告なしで本当に遊べます。</p>
+  </header>
+  <nav id="tiles" aria-label="ゲーム一覧"></nav>
+</main>
+
+<!-- ゲーム画面。中身(stage)は各ゲームが描く -->
+<main id="play" hidden>
+  <div id="bar">
+    <a id="back" href="#home">一覧へ</a>
+    <h2 id="name"></h2>
+    <button id="retry" type="button">やり直す</button>
+  </div>
+  <div id="levels" role="group" aria-label="面を選ぶ"></div>
+  <p id="status" role="status"></p>
+  <div id="wrap">
+    <div id="stage"></div>
+    <div id="result" hidden>
+      <div role="dialog" aria-labelledby="rtitle">
+        <h3 id="rtitle"></h3>
+        <p id="rtext"></p>
+        <button id="rmain" type="button"></button>
+        <button id="rsub" type="button">もう一度</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- 読み込み順: 共通部品 → 各ゲーム → 画面の切り替え -->
+<script src="js/common.js"></script>
+<script src="js/games/pin.js"></script>
+<script src="js/games/tower.js"></script>
+<script src="js/games/run.js"></script>
+<script src="js/games/water.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
