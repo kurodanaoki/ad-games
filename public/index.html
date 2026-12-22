@@ -2,15 +2,17 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<!-- ここに書いていない場所の部品は読み込まない、という安全設定 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="スマホ広告でよく見る遊びを、広告なしで本当に遊べるミニゲーム集。ピン抜き、数字の塔、ゲートラン、色水ソート、駐車場の5本、全40面。">
+<meta name="description" content="スマホ広告でよく見る遊びを、広告なしで本当に遊べるミニゲーム集。ピン抜き、数字の塔、ゲートラン、色水ソート、駐車場、3つそろえの6本、全128面。毎日変わる「今日の1面」つき。">
 <meta name="theme-color" content="#ffd02e">
 <!-- LINEなどで送ったときの紹介。URLは tools/set-url.mjs で書き込む -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="あの広告のゲーム">
-<meta property="og:description" content="広告でよく見る遊びを、広告なしで本当に遊べます。5本、全40面。登録なし、無料。">
-<meta property="og:url" content="/">
-<meta property="og:image" content="/og.png">
+<meta property="og:description" content="広告でよく見る遊びを、広告なしで本当に遊べます。6本、全128面と、毎日変わる1面。登録なし、無料。">
+<meta property="og:url" content="https://kurodanaoki.github.io/ad-games/">
+<meta property="og:image" content="https://kurodanaoki.github.io/ad-games/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -26,12 +28,15 @@
     <h1>あの広告のゲーム</h1>
     <p>広告でよく見る遊びを、広告なしで本当に遊べます。</p>
   </header>
+  <a id="daily" href="#daily"></a>
+  <p id="total"></p>
   <nav id="tiles" aria-label="ゲーム一覧"></nav>
   <details id="about">
     <summary>記録の扱いと、このアプリについて</summary>
-    <p>どの面をクリアしたかと音の設定を、このブラウザの中だけに保存します。作った人にも、ほかの人にも送られません。ブラウザのサイトデータを消すと、記録も消えます。</p>
-    <p>ページの配信にCloudflare、文字の表示にGoogle Fontsを使っています。そのとき、IPアドレスなどの接続情報がそれぞれの会社に届きます。</p>
+    <p>クリアした面、星の数、連続日数、音の設定を、このブラウザの中だけに保存します。作った人にも、ほかの人にも送られません。ブラウザのサイトデータを消すと、記録も消えます。</p>
+    <p>ページの配信にGitHub PagesまたはCloudflare、文字の表示にGoogle Fontsを使っています。そのとき、IPアドレスなどの接続情報がそれぞれの会社に届きます。</p>
     <p>絵と面はすべて自作です。特定のゲームや会社とは関係ありません。</p>
+    <p><button id="clear" type="button">記録を全部消す</button></p>
     <p id="contact" hidden><a target="_blank" rel="noopener">問い合わせ</a></p>
   </details>
 </main>
@@ -41,7 +46,11 @@
   <div id="bar">
     <a id="back" href="#home">一覧へ</a>
     <h2 id="name"></h2>
-    <div><button id="mute" type="button"></button><button id="retry" type="button">やり直す</button></div>
+    <div>
+      <button id="hint" type="button">ヒント</button>
+      <button id="mute" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="on" d="M16 8q3 4 0 8M19 5q5 7 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button>
+      <button id="retry" type="button" aria-label="やり直す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a8 8 0 1 1-2 6M4 4v5h5"/></svg></button>
+    </div>
   </div>
   <div id="levels" role="group" aria-label="面を選ぶ"></div>
   <p id="status" role="status"></p>
@@ -50,8 +59,10 @@
     <div id="result" hidden>
       <div role="dialog" aria-labelledby="rtitle">
         <h3 id="rtitle"></h3>
+        <div id="rstars"></div>
         <p id="rtext"></p>
         <button id="rmain" type="button"></button>
+        <button id="rshare" type="button">結果を送る</button>
         <button id="rsub" type="button">もう一度</button>
       </div>
     </div>
@@ -66,6 +77,8 @@
 <script src="js/games/run.js"></script>
 <script src="js/games/water.js"></script>
 <script src="js/games/park.js"></script>
+<script src="js/games/tile.js"></script>
 <script src="js/main.js"></script>
+<script src="pwa.js"></script>
 </body>
 </html>

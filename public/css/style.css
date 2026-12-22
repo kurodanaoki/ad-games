@@ -11,6 +11,17 @@ button,#back{font:inherit;font-weight:800;color:inherit;cursor:pointer;touch-act
 #home{min-height:100%;display:flex;flex-direction:column;gap:20px;max-width:1240px;margin:auto;padding:28px 16px 24px}
 h1{font-size:clamp(32px,6.5vw,52px)}
 header p{margin:8px 0 0}
+#daily{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;padding:14px 16px;border-radius:18px;background:var(--red);color:#fff;text-decoration:none}
+#daily b{display:block;font:400 clamp(18px,4.6vw,24px)/1.25 "Dela Gothic One",sans-serif}
+#daily small{font-size:13px;line-height:1.4;display:block}
+#daily .date{font:400 26px/1 "Dela Gothic One",sans-serif;background:#fff;color:var(--red);border-radius:10px;padding:12px 10px}
+#daily .streak{text-align:right;white-space:nowrap}
+#total{margin:-8px 0 -8px;font-weight:800;font-size:14px}
+.stars{display:inline-flex;gap:2px;justify-content:center}
+.stars i{width:1em;height:1em;background:#0003;clip-path:polygon(50% 3%,63% 36%,98% 38%,71% 60%,80% 95%,50% 75%,20% 95%,29% 60%,2% 38%,37% 36%)}
+.stars .on{background:#ffb400}
+#daily .stars i{background:#fff5}#daily .stars .on{background:var(--sun)}
+#clear{min-height:44px;border:0;border-radius:10px;padding:0 14px;background:#fff8}
 #tiles{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 #tiles a{display:flex;flex-direction:column;background:var(--ink);color:#fff;text-decoration:none;border-radius:18px;overflow:hidden;transition:transform .15s}
 #tiles a:hover{transform:translateY(-4px)}
@@ -20,7 +31,7 @@ header p{margin:8px 0 0}
 #tiles p{margin:4px 0 0;font-size:14px;line-height:1.4}
 #tiles b{display:block;margin-top:8px;height:8px;border-radius:4px;background:#ffffff33;overflow:hidden}
 #tiles i{display:block;height:100%;background:var(--sun)}
-@media(min-width:1000px){#tiles{grid-template-columns:repeat(5,minmax(0,1fr));align-items:start;flex:none}#tiles svg{flex:none;aspect-ratio:1}}
+@media(min-width:1000px){#tiles{grid-template-columns:repeat(6,minmax(0,1fr));align-items:start;flex:none}#tiles svg{flex:none;aspect-ratio:1}}
 
 #about{font-size:14px;max-width:46em}
 #about summary{cursor:pointer;font-weight:800;padding:10px 0}
@@ -32,10 +43,14 @@ header p{margin:8px 0 0}
 #bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #bar h2{font-size:18px;text-align:center}
 #bar div{display:flex;gap:6px}
-@media(max-width:420px){#back,#retry,#mute{padding:0 10px;font-size:13px}#bar h2{font-size:16px}}
+#bar button{min-width:44px;justify-content:center;border:0;border-radius:12px;background:#fff;min-height:44px;font-size:14px;padding:0 10px}
+#bar #hint{background:var(--ink);color:var(--sun);padding:0 12px}
+#bar svg{width:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#mute .off,#mute[aria-pressed=false] .on{display:none}#mute[aria-pressed=false] .off{display:inline}
 #back,#retry,#mute,.tool{min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border:0;border-radius:12px;background:#fff;text-decoration:none;font-size:14px;white-space:nowrap}
-#levels{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin:10px 0 6px}
-#levels button{min-height:44px;border:0;border-radius:10px;background:#fff8;padding:0}
+#levels{position:relative;display:flex;gap:5px;margin:10px -16px 6px;padding:4px 16px;overflow-x:auto;scrollbar-width:none}
+#levels button{flex:0 0 46px;min-height:48px;border:0;border-radius:10px;background:#fff8;padding:0;line-height:1.1}
+#levels .stars{display:flex;font-size:10px;margin-top:3px}#levels .stars i{background:#fff4}#levels .stars .on{background:var(--sun)}
 #levels .done{background:var(--ink);color:var(--sun)}
 #levels [aria-current]{box-shadow:inset 0 0 0 4px var(--red)}
 #status{margin:0 0 8px;min-height:2.9em;font-size:15px;line-height:1.45;display:flex;align-items:center}
@@ -45,6 +60,9 @@ header p{margin:8px 0 0}
 #result{position:absolute;inset:0;display:grid;place-items:center;background:#1d2140b8;border-radius:18px;padding:16px;z-index:5}
 #result>div{background:#fff;border-radius:18px;padding:24px 20px;text-align:center;width:min(320px,100%)}
 #result h3{font-size:32px}
+#rstars .stars{font-size:44px;gap:6px;margin-top:10px}
+#rstars .on{animation:pop .5s backwards}#rstars .on:nth-child(2){animation-delay:.15s}#rstars .on:nth-child(3){animation-delay:.3s}
+@keyframes pop{0%{transform:scale(0) rotate(-60deg)}70%{transform:scale(1.35)}}
 #result button{display:block;width:100%;min-height:48px;border:0;border-radius:12px;margin-top:10px;background:#e9eaf2}
 #result #rmain{background:var(--red);color:#fff}
 
@@ -74,6 +92,23 @@ header p{margin:8px 0 0}
 .tube.up{transform:translateY(-14px);border-color:var(--red)}
 .tube i{height:38px;flex:none;display:grid;place-items:center;font-style:normal;font-size:16px;color:#1d2140}
 .tool{background:var(--sun)}
+.tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.secret{background:#7d849c;color:#fff!important}
+/* ヒントで光らせる */
+.hint{animation:glow .7s infinite alternate;z-index:50!important}
+@keyframes glow{to{box-shadow:0 0 0 6px var(--sun),0 0 22px 8px #fff}}
+
+/* 3つそろえ */
+#stage.tiles{background:#3f8f63;padding:14px 14px 16px;overflow:visible}
+.pile{position:relative;aspect-ratio:14/16.6;--s:calc(100%/7)}
+.tile{border:0;padding:0;border-radius:9px;background:#fffaf0;box-shadow:0 4px 0 #c9b27c,0 5px 4px #0004;display:grid;place-items:center}
+.tile svg{width:78%;height:auto;display:block}
+.pile .tile{position:absolute;width:calc(100%/7 - 2px);aspect-ratio:1;transition:transform .1s}
+.pile .tile:disabled{background:#b9b6a4;box-shadow:0 4px 0 #85795a}.pile .tile:disabled svg{opacity:.45}
+.pile .tile:active{transform:translateY(3px)}
+.aside{display:flex;gap:8px;justify-content:center;min-height:0;margin:4px 0}.aside .tile{width:46px;height:46px}
+.tray{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;background:#8a5a3c;border-radius:12px;padding:7px 6px 10px;margin:8px 0 12px}
+.tray span{aspect-ratio:1;border-radius:9px;background-color:#0002}.tray .tile{background-color:#fffaf0}
 .tool:disabled{opacity:.45;cursor:default}
 
 /* 駐車場 */

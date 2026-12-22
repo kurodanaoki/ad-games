@@ -1,10 +1,10 @@
 // 全ての面がクリアできるかを確かめる。実行: node tests/check.js
-// 1本だけ調べるとき: node tests/check.js pin（tower / run / water / park も同じ）
+// 1本だけ調べるとき: node tests/check.js pin（tower / run / water / park / tile / daily も同じ）
 // ピン抜きの1面だけ: node tests/check.js pin 8
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8');
-const code = ['common.js', 'games/pin.js', 'games/tower.js', 'games/run.js', 'games/water.js', 'games/park.js'].map(read).join('\n');
-const G = vm.runInThisContext(`(()=>{${code};return {PIN_LEVELS,PinSim,makeRandom,makeTowerLevel,allOutcomes,makeRunLevel,applyGate,makeWaterLevel,pour,waterDone,TOWER_SETTINGS,WATER_LEVELS,PARK_SETTINGS,PARK_LIVES,makeParkLevel,lookAhead,carCells}})()`);
+const code = ['common.js', 'games/pin.js', 'games/tower.js', 'games/run.js', 'games/water.js', 'games/park.js', 'games/tile.js'].map(read).join('\n');
+const G = vm.runInThisContext(`(()=>{${code};return {PIN_LEVELS,PinSim,makeRandom,makeTowerLevel,allOutcomes,makeRunLevel,applyGate,makeWaterLevel,pour,waterDone,TOWER_SETTINGS,WATER_LEVELS,PARK_SETTINGS,PARK_LIVES,makeParkLevel,lookAhead,carCells,solveWater,TILE_SETTINGS,TRAY,makeTileLevel,isFree,GAMES}})()`);
 let failed = 0;
 const only = process.argv[2];
 const want = name => !only || only === name;
@@ -39,7 +39,7 @@ if (want('tower')) G.TOWER_SETTINGS.forEach((_, l) => {
   report(`tower ${l + 1}`, p > 0, `開始${start} 最終${p} 最善の割合 ${rate.join(' ')} ` + JSON.stringify(towers.map(t => t.map(f => f.op || f.n))));
 });
 
-if (want('run')) for (let l = 0; l < 8; l++) {
+if (want('run')) for (let l = 0; l < 20; l++) {
   const d = G.makeRunLevel(l);
   let worst = d.start, wins = 0;
   const rnd = G.makeRandom(9);
@@ -51,22 +51,50 @@ if (want('run')) for (let l = 0; l < 8; l++) {
   report(`run ${l + 1}`, d.best > d.boss, `最善${d.best} ボス${d.boss} でたらめ操作の勝率${(wins / 20).toFixed(1)}%`);
 }
 
-// 色水: 深さ優先探索で解を探す
-if (want('water')) G.WATER_LEVELS.forEach((_, l) => {
-  const seen = new Set();
-  const stack = [[G.makeWaterLevel(l), 0]];
-  let found = -1;
-  const already = G.waterDone(stack[0][0]);
-  while (stack.length && seen.size < 300000) {
-    const [t, d] = stack.pop();
-    if (G.waterDone(t)) { found = d; break; }
-    const key = t.map(a => a.join('')).sort().join('|');
-    if (seen.has(key)) continue;
-    seen.add(key);
-    for (let a = 0; a < t.length; a++) for (let b = 0; b < t.length; b++) { const n = G.pour(t, a, b); if (n) stack.push([n, d + 1]); }
-  }
-  report(`water ${l + 1}`, found > 0 && !already, `解あり (${found}手の例)`);
+// 色水: 解き方を実際に見つけ、その手順をなぞって確かめる。星3つの目安の手数でも解けること
+if (want('water')) G.WATER_LEVELS.forEach((set, l) => {
+  const first = G.makeWaterLevel(l);
+  const moves = G.solveWater(first, 1.5, 150000) || G.solveWater(first, 3, 150000);
+  const end = moves && moves.reduce((t, [a, b]) => t && G.pour(t, a, b), first);
+  report(`water ${l + 1}`, !!end && G.waterDone(end) && !G.waterDone(first) && moves.length <= set.par, `${set.colors}色 ${moves && moves.length}手で解ける（目安${set.par}手）${set.secret ? ' ?あり' : ''}`);
 });
+
+// 3つそろえ: 作ったときの順番で取り、手元が7枚にならずに全部消えること。何も考えずに取ると失敗しやすいこと
+function checkTile(name, set) {
+  const { tiles, order } = G.makeTileLevel(set);
+  const run = pick => {
+    let left = [...tiles], tray = [];
+    while (left.length) {
+      const tile = pick(left.filter(t => G.isFree(t, left)), tray);
+      if (!tile || !G.isFree(tile, left)) return false;
+      left = left.filter(t => t !== tile); tray.push(tile.kind);
+      if (tray.filter(k => k === tile.kind).length === 3) tray = tray.filter(k => k !== tile.kind);
+      if (tray.length >= G.TRAY) return false;
+    }
+    return tray.length === 0;
+  };
+  let n = 0;
+  const ok = run(() => tiles[order[n++]]);
+  const rnd = G.makeRandom(3);
+  let lucky = 0;
+  for (let i = 0; i < 200; i++) if (run(free => free[Math.floor(rnd() * free.length)])) lucky++;
+  const apart = tiles.every((a, i) => tiles.every((b, j) => i === j || a.z !== b.z || Math.abs(a.x - b.x) >= 2 || Math.abs(a.y - b.y) >= 2));
+  const inside = tiles.every(t => t.x >= 0 && t.y >= 0 && t.x <= 12 && t.y <= 14);
+  report(name, ok && apart && inside && tiles.length === set.triples * 3 && (lucky < 190 || set.open === 2), `${tiles.length}枚 最初に取れる${tiles.filter(t => G.isFree(t, tiles)).length}枚 でたらめ操作の勝率${lucky / 2}%`);
+}
+if (want('tile')) G.TILE_SETTINGS.forEach((set, l) => checkTile(`tile ${l + 1}`, set));
+
+// 今日の1面: 今日から90日分が、どれも解けること
+if (want('daily')) {
+  const from = Math.floor(Date.now() / 86400000);
+  for (let d = from; d < from + 90; d++) {
+    const id = ['tile', 'park', 'water'][d % 3], set = G.GAMES.find(g => g.id === id).daily(d * 101);
+    if (id === 'tile') checkTile(`daily ${d}`, set);
+    if (id === 'water') report(`daily ${d}`, set.par > 0, `色水 ${set.par}手`);
+    if (id === 'park') report(`daily ${d}`, G.makeParkLevel(set).cars.length >= 14, `駐車場 ${G.makeParkLevel(set).cars.length}台`);
+  }
+}
+
 // 駐車場: 出せる車から出していけば全部なくなること。車が重ならず、最初から出せる車ばかりでもないこと
 if (want('park')) G.PARK_SETTINGS.forEach((set, l) => {
   const { w, h, cars } = G.makeParkLevel(l);

@@ -3,6 +3,14 @@ const PARK_SETTINGS = [
   // w,h: 駐車場の広さ / cars: 車の数 / seed: 並びを決める種
   { w: 5, h: 5, cars: 5, seed: 3 }, { w: 5, h: 6, cars: 7, seed: 8 }, { w: 6, h: 6, cars: 9, seed: 12 }, { w: 6, h: 7, cars: 11, seed: 25 },
   { w: 6, h: 8, cars: 13, seed: 31 }, { w: 7, h: 8, cars: 16, seed: 47 }, { w: 7, h: 9, cars: 18, seed: 52 }, { w: 8, h: 9, cars: 21, seed: 132 },
+  { w: 7, h: 9, cars: 14, seed: 203 }, { w: 7, h: 9, cars: 14, seed: 208 }, { w: 7, h: 9, cars: 15, seed: 211 },
+  { w: 7, h: 9, cars: 15, seed: 216 }, { w: 7, h: 9, cars: 16, seed: 224 }, { w: 7, h: 9, cars: 16, seed: 226 },
+  { w: 8, h: 9, cars: 17, seed: 234 }, { w: 8, h: 9, cars: 17, seed: 239 }, { w: 8, h: 9, cars: 18, seed: 240 },
+  { w: 8, h: 9, cars: 18, seed: 249 }, { w: 8, h: 9, cars: 19, seed: 254 }, { w: 8, h: 9, cars: 19, seed: 255 },
+  { w: 8, h: 9, cars: 20, seed: 261 }, { w: 8, h: 10, cars: 20, seed: 265 }, { w: 8, h: 10, cars: 21, seed: 272 },
+  { w: 8, h: 10, cars: 21, seed: 276 }, { w: 8, h: 10, cars: 22, seed: 281 }, { w: 8, h: 10, cars: 22, seed: 285 },
+  { w: 8, h: 10, cars: 23, seed: 291 }, { w: 8, h: 10, cars: 23, seed: 295 }, { w: 8, h: 10, cars: 24, seed: 301 },
+  { w: 8, h: 10, cars: 24, seed: 307 },
 ];
 const PARK_LIVES = 3; // ぶつかってよい回数
 const PARK_DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // 上、右、下、左
@@ -27,7 +35,7 @@ function lookAhead(car, cars, w, h) {
 // 必ず解ける並びの作り方: 「最後に出る車」から順に置いていく。
 // 新しい車は、その時点で外へ出られる場所にだけ置く。すると、置いた逆の順なら必ず全部出せる
 function makeParkLevel(level) {
-  const { w, h, cars: count, seed } = PARK_SETTINGS[level];
+  const { w, h, cars: count, seed } = typeof level === 'object' ? level : PARK_SETTINGS[level];
   const random = makeRandom(seed);
   let best = [];
   for (let attempt = 0; attempt < 40 && best.length < count; attempt++) {
@@ -62,11 +70,12 @@ const carArt = (len, color) => {
 GAMES.push({
   id: 'park', name: '駐車場', about: '前が空いた車から順に全部出す',
   levels: PARK_SETTINGS.length,
+  daily: seed => ({ w: 7, h: 9, cars: 17, seed }),
   art: `<rect width="200" height="200" fill="#6b7391"/><path d="M0 100h200M66 0v200M133 0v200" stroke="#ffffff66" stroke-width="4" stroke-dasharray="14 10"/><g transform="translate(70 66)">${carArt(2, '#ff5a4f')}</g><g transform="translate(16 20) scale(.85)">${carArt(2, '#4aa8ff')}</g><g transform="translate(192 20) rotate(90) scale(.9)">${carArt(2, '#ffd02e')}</g><g transform="translate(190 188) rotate(180) scale(.85)">${carArt(2, '#4cc96a')}</g><g transform="translate(6 186) rotate(-90) scale(.6)">${carArt(2, '#ffffff')}</g>`,
 
   start(stage, level, api) {
     const { w, h, cars: all } = makeParkLevel(level);
-    let cars = [...all], lives = PARK_LIVES, over = false;
+    let cars = [...all], lives = PARK_LIVES, over = false, hinted = false;
     const timers = [];
     const later = (work, ms) => timers.push(setTimeout(work, ms));
     stage.className = 'park';
@@ -111,7 +120,7 @@ GAMES.push({
         move(btn, car, w + h, 550);
         later(() => btn.remove(), 550);
         if (cars.length) tell();
-        else { over = true; api.status('全部の車が出ました。'); later(() => api.win(`${all.length}台、全部出せました。`), 600); }
+        else { over = true; api.status('全部の車が出ました。'); later(() => api.win(`${all.length}台、全部出せました。`, Math.max(1, lives - (hinted ? 1 : 0))), 600); }
         return;
       }
       lives--;
@@ -129,6 +138,14 @@ GAMES.push({
       else { over = true; api.status('ぶつかりすぎました。'); later(() => api.lose('3回ぶつかりました。前が空いている車から出しましょう。'), 450 + free * 40); }
     }
 
+    api.onHint(() => {
+      const car = cars.find(c => !lookAhead(c, cars, w, h).hit);
+      if (over || !car) return;
+      hinted = true;
+      const btn = lot.querySelector(`[data-id="${car.id}"]`);
+      btn.classList.add('hint');
+      later(() => btn.classList.remove('hint'), 1600);
+    });
     api.status(level === 0 ? '車を押すと、矢印の向きに走ります。前が空いている車から順に、全部出しましょう。' : `${all.length}台あります。3回ぶつかると失敗です。`);
     return () => timers.forEach(clearTimeout);
   },

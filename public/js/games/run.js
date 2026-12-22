@@ -13,7 +13,7 @@ function makeRunLevel(level) {
   const start = int(3, 6);
   let best = start; // 毎回得な方を選んだときの人数
   const rows = [];
-  const total = 5 + level;
+  const total = Math.min(14, 5 + level); // 長さ、ボスの強さ、速さには上限を付け、反射神経だけの勝負にしない
   for (let i = 0; i < total; i++) {
     let row;
     if (i % 3 === 2) {
@@ -34,12 +34,12 @@ function makeRunLevel(level) {
     }
     rows.push(row);
   }
-  return { start, rows, best, boss: Math.floor(best * (0.6 + level * 0.04)), speed: 6.5 + level * 0.6 };
+  return { start, rows, best, boss: Math.floor(best * Math.min(0.92, 0.6 + level * 0.04)), speed: Math.min(12, 6.5 + level * 0.6) };
 }
 
 GAMES.push({
   id: 'run', name: 'ゲートラン', about: '得なゲートを選んで仲間を増やす',
-  levels: 8,
+  levels: 20,
   art: `<rect width="200" height="200" fill="#ff9d5c"/><circle cx="100" cy="58" r="34" fill="#ffe08a"/><path d="M0 74q50-20 100 0t100-4v130H0z" fill="#e8743b"/><path d="M78 74h44l78 126H0z" fill="#59607e"/><path d="M98 74h4l3 126h-10z" fill="#ffffffaa"/><path d="M44 70h54v62H44z" fill="#2a9df0ee"/><path d="M102 70h54v62h-54z" fill="#e8372cee"/><g fill="#fff" font-family="Dela Gothic One,sans-serif" font-size="25" text-anchor="middle"><text x="71" y="110">×2</text><text x="129" y="110">÷2</text></g><g transform="translate(43 134) scale(.6)">${SPRITES.hero}</g><g transform="translate(88 132) scale(.6)">${SPRITES.hero}</g><g transform="translate(24 152) scale(.72)">${SPRITES.hero}</g><g transform="translate(64 150) scale(.72)">${SPRITES.hero}</g>`,
 
   start(stage, level, api) {
@@ -163,7 +163,7 @@ GAMES.push({
       count -= hit; bossLeft -= hit;
       if (bossLeft === 0 || count === 0) {
         finished = true;
-        if (count > 0) api.win(`${count}人残して勝ちました。`);
+        if (count > 0) api.win(`${count}人残して勝ちました。最高は${data.best - data.boss}人です。`, count >= data.best - data.boss ? 3 : count >= (data.best - data.boss) * 0.5 ? 2 : 1);
         else api.lose(`ボスの${data.boss}人に届きませんでした。`);
       }
     }

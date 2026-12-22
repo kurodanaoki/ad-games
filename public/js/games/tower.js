@@ -9,12 +9,23 @@ const TOWER_SETTINGS = [
   { seed: 66, floors: [4, 4, 4], items: ['×2', '×2÷2', '÷2'] },
   { seed: 77, floors: [4, 4, 4], items: ['÷2', '×2÷2', '×2'] },
   { seed: 88, floors: [4, 4, 4], items: ['×2÷2', '×2÷2', '×2÷2'] },
+  { seed: 309, floors: [4,4,4], items: ['×3','÷2','×2÷2'] },
+  { seed: 321, floors: [4,4,5], items: ['×2','×2÷2','÷2'] },
+  { seed: 344, floors: [4,5,4], items: ['÷2','×3÷2','×2'] },
+  { seed: 360, floors: [5,4,5], items: ['×2','÷3','×2÷2'] },
+  { seed: 383, floors: [4,5,5], items: ['×2÷2','×3','÷2'] },
+  { seed: 405, floors: [5,5,4], items: ['×2÷3','×2','×2÷2'] },
+  { seed: 423, floors: [5,5,5], items: ['×2','×2÷2','÷2'] },
+  { seed: 442, floors: [5,5,5], items: ['÷2','×3÷2','×2'] },
+  { seed: 465, floors: [5,5,5], items: ['×2÷2','×2÷2','×3'] },
+  { seed: 491, floors: [5,5,5], items: ['×3÷3','÷2','×2÷2'] },
+  { seed: 511, floors: [5,5,5], items: ['×2÷2','×3÷2','×2÷3'] },
+  { seed: 520, floors: [5,5,5], items: ['×2×2÷2','×2÷2','×3÷2'] },
 ];
 
 // 1つの階に入った後の強さ。負けるなら 0
 function enterFloor(power, floor) {
-  if (floor.op === '×2') return power * 2;
-  if (floor.op === '÷2') return Math.floor(power / 2);
+  if (floor.op) return floor.op[0] === '×' ? power * floor.op[1] : Math.floor(power / floor.op[1]);
   return power > floor.n ? power + floor.n : 0;
 }
 
@@ -36,7 +47,7 @@ function makeTowerLevel(level) {
   const start = 6 + Math.floor(random() * 5);
   let power = start;
   const towers = set.floors.map((count, t) => {
-    const ops = set.items[t].match(/[×÷]2/g) || [];
+    const ops = set.items[t].match(/[×÷]\d/g) || [];
     const order = shuffle([...ops, ...Array(count - ops.length).fill('enemy')]);
     let p = power;
     // 「この順なら必ず勝てる」道を1本決め、その道に合わせて敵の数字を作る
@@ -59,14 +70,16 @@ GAMES.push({
 
   start(stage, level, api) {
     const { start, towers } = makeTowerLevel(level);
-    let power = start, now = 0, busy = false, timer = 0;
+    // 一番うまく進んだときの最後の強さ。星の数を決めるのに使う
+    const best = towers.reduce((p, t) => Math.max(...allOutcomes(p, t)), start);
+    let hinted = false, power = start, now = 0, busy = false, timer = 0;
     let here = 'start'; // 主人公がいる階
     stage.className = 'tower';
     const town = document.createElement('div');
     town.className = 'town';
     stage.append(town);
 
-    const label = f => f.op ? `<span class="op ${f.op === '÷2' ? 'bad' : ''}">${f.op}</span>`
+    const label = f => f.op ? `<span class="op ${f.op[0] === '÷' ? 'bad' : ''}">${f.op}</span>`
       : SPRITES[f.boss ? 'boss' : 'enemy'] + `<span>${f.n}</span>`;
     const me = () => SPRITES.hero + `<span>${power}</span>`;
 
@@ -90,13 +103,23 @@ GAMES.push({
         api.lose(f.op ? '強さが0になりました。' : `強さ${power}では、${f.n}の敵に勝てません。`);
         return;
       }
-      sound(f.op ? (f.op === '×2' ? 'good' : 'bad') : 'hit');
+      sound(f.op ? (f.op[0] === '×' ? 'good' : 'bad') : 'hit');
       power = next; f.done = true; here = f;
       if (towers[now].every(g => g.done)) now++;
       render();
-      if (now === towers.length) { busy = true; timer = setTimeout(() => api.win(`強さ${power}で塔を制覇しました。`), 450); }
+      if (now === towers.length) { busy = true; timer = setTimeout(() => api.win(`強さ${power}で塔を制覇しました。最高は${best}です。`, Math.max(1, (power >= best ? 3 : power >= best * 0.985 ? 2 : 1) - (hinted ? 1 : 0))), 450); }
     };
 
+    api.onHint(() => {
+      if (busy) return;
+      // 残りの階のうち、最後に一番強くなれるものを光らせる
+      const left = towers[now].filter(f => !f.done);
+      const result = f => Math.max(...allOutcomes(enterFloor(power, f), left.filter(g => g !== f)));
+      const f = left.reduce((a, b) => (result(b) > result(a) ? b : a));
+      if (result(f) === 0) { api.status('ここからは勝てません。「やり直す」を押しましょう。'); return; }
+      hinted = true;
+      town.querySelector(`[data-t="${now}"][data-i="${towers[now].indexOf(f)}"]`).classList.add('hint');
+    });
     api.status(level === 0 ? '自分より小さい数字の敵を押すと、その数字だけ強くなります。塔を空にすると次へ進めます。'
       : level === 1 ? '×2は強さが2倍になります。いつ取るかが大事です。'
       : level === 3 ? '÷2は強さが半分になります。塔を空にするには必ず通ります。'

@@ -379,7 +379,7 @@ GAMES.push({
       draw(dt);
       if (end && !finished) {
         finished = true;
-        if (end === 'win') api.win('金貨が届きました。'); else api.lose(messages[end]);
+        if (end === 'win') api.win('金貨が届きました。', Math.max(1, 3 - api.fails)); else api.lose(messages[end]);
       }
     });
     return stop;
