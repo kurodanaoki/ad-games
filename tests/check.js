@@ -3,7 +3,7 @@
 // ピン抜きの1面だけ: node tests/check.js pin 8
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8');
-const code = ['common.js', 'games/pin.js', 'games/tower.js', 'games/run.js', 'games/water.js', 'games/park.js', 'games/tile.js'].map(read).join('\n');
+const code = ['scenes.js', 'common.js', 'games/pin.js', 'games/tower.js', 'games/run.js', 'games/water.js', 'games/park.js', 'games/tile.js'].map(read).join('\n');
 const G = vm.runInThisContext(`(()=>{${code};return {PIN_LEVELS,PinSim,makeRandom,makeTowerLevel,allOutcomes,makeRunLevel,applyGate,makeWaterLevel,pour,waterDone,TOWER_SETTINGS,WATER_LEVELS,PARK_SETTINGS,PARK_LIVES,makeParkLevel,lookAhead,carCells,solveWater,TILE_SETTINGS,TRAY,makeTileLevel,isFree,GAMES}})()`);
 let failed = 0;
 const only = process.argv[2];

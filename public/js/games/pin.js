@@ -428,7 +428,7 @@ class PinSim {
 GAMES.push({
   id: 'pin', name: 'ピン抜き', about: '抜く順番を考えて、金貨を届ける',
   levels: PIN_LEVELS.length,
-  art: `<rect width="200" height="200" fill="#5a4a6b"/><path d="M58 0h84v200H58z" fill="#2c2440"/><path d="M58 16h84v46H58z" fill="#ff6a1f"/><path d="M58 22q14-12 28 0t28 0 28 0v10H58z" fill="#ffc23d"/><g fill="#ffd02e" stroke="#b97a00" stroke-width="2"><circle cx="70" cy="104" r="9"/><circle cx="89" cy="105" r="9"/><circle cx="108" cy="104" r="9"/><circle cx="128" cy="105" r="9"/><circle cx="79" cy="90" r="9"/><circle cx="99" cy="90" r="9"/><circle cx="119" cy="89" r="9"/></g><g fill="none" stroke="#dfe6ee" stroke-width="7"><path d="M52 66h104M52 117h104"/><circle cx="169" cy="66" r="11"/><circle cx="169" cy="117" r="11"/></g><g transform="translate(70 138)">${SPRITES.hero}</g>`,
+  art: `<rect width="200" height="200" fill="#8a809c"/><g stroke="#5d5470" stroke-width="3"><path d="M0 34h200M0 68h200M0 102h200M0 136h200M0 170h200M24 0v34M44 34v34M20 68v34M44 102v34M24 136v34M44 170v30M172 0v34M152 34v34M178 68v34M156 102v34M176 136v34M154 170v30"/></g><path d="M58 0h84v200H58z" fill="#2a2138"/><path d="M58 16h84v46H58z" fill="#ff6a1f"/><path d="M58 22q14-12 28 0t28 0 28 0v10H58z" fill="#ffc23d"/><g fill="#ffd02e" stroke="#b97a00" stroke-width="2"><circle cx="70" cy="104" r="9"/><circle cx="89" cy="105" r="9"/><circle cx="108" cy="104" r="9"/><circle cx="128" cy="105" r="9"/><circle cx="79" cy="90" r="9"/><circle cx="99" cy="90" r="9"/><circle cx="119" cy="89" r="9"/></g><g fill="none" stroke="#5b3305" stroke-width="12"><path d="M50 66h106M50 117h106"/><circle cx="169" cy="66" r="11"/><circle cx="169" cy="117" r="11"/></g><g fill="none" stroke="#f2ab16" stroke-width="7"><path d="M50 66h106M50 117h106"/><circle cx="169" cy="66" r="11"/><circle cx="169" cy="117" r="11"/></g><g transform="translate(70 138)">${SPRITES.hero}</g>`,
 
   start(stage, level, api) {
     const sim = new PinSim(PIN_LEVELS[level]);
@@ -457,14 +457,28 @@ GAMES.push({
     const back = document.createElement('canvas');
     back.width = canvas.width; back.height = canvas.height;
     const b = back.getContext('2d');
-    b.fillStyle = '#2c2440'; b.fillRect(0, 0, back.width, back.height);
+    // 奥の壁は、上が暗く下がたいまつで明るい
+    const deep = b.createLinearGradient(0, 0, 0, back.height); deep.addColorStop(0, '#1f1a2e'); deep.addColorStop(1, '#43344f');
+    b.fillStyle = deep; b.fillRect(0, 0, back.width, back.height);
+    const wall = (x, y) => (sim.rows[y] || '')[x] === '#';
     sim.rows.forEach((line, y) => [...line].forEach((ch, x) => {
       if (ch !== '#') return;
-      b.fillStyle = '#6a587d'; b.fillRect(x * block, y * block, block, block);
-      b.fillStyle = '#5a4a6b';
-      b.fillRect(x * block + (y % 2 ? 0 : 20), y * block, 3, block);
-      b.fillRect(x * block, y * block + block - 3, block, 3);
-      if (y > 0 && sim.rows[y - 1][x] !== '#') { b.fillStyle = '#9a86ad'; b.fillRect(x * block, y * block, block, 5); }
+      const X = x * block, Y = y * block;
+      b.fillStyle = '#4d4560'; b.fillRect(X, Y, block, block); // 目地
+      // 石を1段ごとに半分ずらして積む。色を少しずつ変えると、手で積んだように見える
+      for (let half = 0; half < 2; half++) {
+        const oy = Y + half * 20, shift = (y * 2 + half) % 2 ? 20 : 0;
+        for (let sx = X - shift; sx < X + block; sx += 40) {
+          const l = Math.max(X, sx), r = Math.min(X + block, sx + 38), tone = ((sx / 20 + oy / 20 * 3) % 4 + 4) % 4;
+          b.fillStyle = ['#8d84a0', '#958ca8', '#857c98', '#8a809c'][Math.floor(tone)]; b.fillRect(l, oy, r - l, 18);
+          b.fillStyle = '#ffffff2e'; b.fillRect(l, oy, r - l, 3); b.fillStyle = '#00000026'; b.fillRect(l, oy + 15, r - l, 3);
+        }
+      }
+      b.fillStyle = '#211a2f'; // 部屋に面した縁
+      if (y > 0 && !wall(x, y - 1)) { b.fillStyle = '#c8bfd8'; b.fillRect(X, Y, block, 5); b.fillStyle = '#211a2f'; }
+      if (!wall(x + 1, y) && x < 11) b.fillRect(X + block - 4, Y, 4, block);
+      if (!wall(x - 1, y) && x > 0) b.fillRect(X, Y, 4, block);
+      if (y < sim.rows.length - 1 && !wall(x, y + 1)) b.fillRect(X, Y + block - 5, block, 5);
     }));
 
     let sincePull = 0, finished = false;
@@ -500,7 +514,7 @@ GAMES.push({
         y1 = y2 = ry = p.y1 * block + 10; x1 = p.x1 * block + d; x2 = (p.x2 + 1) * block + 6 + d; rx = x2 + 13;
       }
       ctx.lineCap = 'round';
-      for (const [color, width] of [['#1d2140', 17], ['#cfd8e3', 11], ['#fff', 3]]) {
+      for (const [color, width] of [['#5b3305', 18], ['#f2ab16', 12], ['#ffe89a', 3]]) {
         ctx.strokeStyle = color; ctx.lineWidth = width;
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
         ctx.beginPath(); ctx.arc(rx, ry, 12, 0, 7); ctx.stroke();
@@ -508,7 +522,7 @@ GAMES.push({
       ctx.restore();
     }
 
-    const colors = { [WATER]: '#3fb4f2', [LAVA]: '#ff6a1f', [GOLD]: '#ffd02e' };
+    const colors = { [WATER]: '#36a9f0', [LAVA]: '#f4511e', [GOLD]: '#ffcf2e' };
     function draw(dt) {
       ctx.drawImage(back, 0, 0);
       for (const type of [WATER, LAVA, GOLD]) {
@@ -521,6 +535,11 @@ GAMES.push({
           ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 7);
         }
         ctx.fill();
+        if (type !== GOLD) { // 液体の表面だけ明るく塗る
+          ctx.fillStyle = type === WATER ? '#b6e8ff' : '#ffd24a'; ctx.beginPath();
+          for (let i = sim.w; i < sim.cells.length; i++) if (sim.cells[i] === type && sim.cells[i - sim.w] === EMPTY) ctx.rect(i % sim.w * S - 1, Math.floor(i / sim.w) * S - 2, S + 2, 5);
+          ctx.fill();
+        }
         if (type === GOLD) { ctx.strokeStyle = '#a86d00'; ctx.lineWidth = 1.5; ctx.stroke(); }
       }
       ctx.drawImage(img.hero, sim.hero.x * S, sim.hero.y * S, 80, 80);

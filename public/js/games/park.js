@@ -59,19 +59,21 @@ function makeParkLevel(level) {
   return { w, h, cars: best.map((c, i) => ({ ...c, id: i })) };
 }
 
-const PARK_COLORS = ['#ff5a4f', '#4aa8ff', '#ffd02e', '#4cc96a', '#c78bf5', '#ff9838', '#ffffff'];
+const PARK_COLORS = ['#ef4a45', '#3d8df0', '#ffc92e', '#3fb968', '#9b63e0', '#ff8d2e', '#eef1f6'];
 // 上向きの車の絵。向きは回して変える。屋根の矢印が進む向き
 const carArt = (len, color) => {
-  const H = len * 60;
-  return `<g stroke="#1d2140" stroke-width="3"><path d="M6 ${H * 0.18}h8v16H6zM46 ${H * 0.18}h8v16h-8zM6 ${H * 0.68}h8v16H6zM46 ${H * 0.68}h8v16h-8z" fill="#1d2140"/><rect x="10" y="5" width="40" height="${H - 10}" rx="13" fill="${color}"/><path d="M15 ${H * 0.25}q15-9 30 0l-3 11H18zM18 ${H * 0.8}h24l3 9H15z" fill="#cdeaf7"/></g>` +
-    `<path d="M30 ${H * 0.42}l11 13h-7v${H * 0.14}h-8v-${H * 0.14}h-7z" fill="#1d2140"/><path d="M14 9h8v5h-8zM38 9h8v5h-8z" fill="#fff6b8"/>`;
+  const H = len * 60, roof = H * .36, end = H * .8;
+  return `<rect x="9" y="8" width="44" height="${H - 11}" rx="13" fill="#0004"/><g fill="#23283a"><rect x="6" y="${H * .17}" width="7" height="17" rx="3"/><rect x="47" y="${H * .17}" width="7" height="17" rx="3"/><rect x="6" y="${H * .68}" width="7" height="17" rx="3"/><rect x="47" y="${H * .68}" width="7" height="17" rx="3"/></g>` +
+    `<rect x="9" y="4" width="42" height="${H - 9}" rx="14" fill="${color}"/><path d="M42 5q9 2 9 13v${H - 37}q0 12-9 14z" fill="#0002"/><path d="M14 18q1-9 8-10" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".7"/>` +
+    `<path d="M14 ${H * .25}q16-8 32 0l-3 ${roof - H * .25}H17z" fill="#2b3954"/><path d="M17 ${end}h26l3 8q-16 6-32 0z" fill="#2b3954"/><path d="M19 ${H * .255}l7-2-4 ${roof - H * .25}h-4z" fill="#fff" opacity=".3"/><rect x="17" y="${roof}" width="26" height="${end - roof}" rx="4" fill="#fff" opacity=".16"/>` +
+    `<path d="M30 ${H * .4}l10 12h-6v${H * .15}h-8v-${H * .15}h-6z" fill="${color === '#ffc92e' || color === '#eef1f6' ? '#2b3954' : '#fff'}"/><g fill="#fff6c4"><rect x="13" y="6" width="9" height="5" rx="2.5"/><rect x="38" y="6" width="9" height="5" rx="2.5"/></g><g fill="#c21f2b"><rect x="14" y="${H - 11}" width="8" height="4" rx="2"/><rect x="38" y="${H - 11}" width="8" height="4" rx="2"/></g>`;
 };
 
 GAMES.push({
   id: 'park', name: '駐車場', about: '前が空いた車から順に全部出す',
   levels: PARK_SETTINGS.length,
   daily: seed => ({ w: 7, h: 9, cars: 17, seed }),
-  art: `<rect width="200" height="200" fill="#6b7391"/><path d="M0 100h200M66 0v200M133 0v200" stroke="#ffffff66" stroke-width="4" stroke-dasharray="14 10"/><g transform="translate(70 66)">${carArt(2, '#ff5a4f')}</g><g transform="translate(16 20) scale(.85)">${carArt(2, '#4aa8ff')}</g><g transform="translate(192 20) rotate(90) scale(.9)">${carArt(2, '#ffd02e')}</g><g transform="translate(190 188) rotate(180) scale(.85)">${carArt(2, '#4cc96a')}</g><g transform="translate(6 186) rotate(-90) scale(.6)">${carArt(2, '#ffffff')}</g>`,
+  art: `<rect width="200" height="200" fill="#6d7690"/><path d="M0 100h200M66 0v200M133 0v200" stroke="#ffffff66" stroke-width="4" stroke-dasharray="14 10"/><g transform="translate(70 66)">${carArt(2, '#ef4a45')}</g><g transform="translate(16 20) scale(.85)">${carArt(2, '#3d8df0')}</g><g transform="translate(192 20) rotate(90) scale(.9)">${carArt(2, '#ffc92e')}</g><g transform="translate(190 188) rotate(180) scale(.85)">${carArt(2, '#3fb968')}</g><g transform="translate(6 186) rotate(-90) scale(.6)">${carArt(2, '#eef1f6')}</g>`,
 
   start(stage, level, api) {
     const { w, h, cars: all } = makeParkLevel(level);

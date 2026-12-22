@@ -40,7 +40,7 @@ function makeRunLevel(level) {
 GAMES.push({
   id: 'run', name: 'ゲートラン', about: '得なゲートを選んで仲間を増やす',
   levels: 20,
-  art: `<rect width="200" height="200" fill="#ff9d5c"/><circle cx="100" cy="58" r="34" fill="#ffe08a"/><path d="M0 74q50-20 100 0t100-4v130H0z" fill="#e8743b"/><path d="M78 74h44l78 126H0z" fill="#59607e"/><path d="M98 74h4l3 126h-10z" fill="#ffffffaa"/><path d="M44 70h54v62H44z" fill="#2a9df0ee"/><path d="M102 70h54v62h-54z" fill="#e8372cee"/><g fill="#fff" font-family="Dela Gothic One,sans-serif" font-size="25" text-anchor="middle"><text x="71" y="110">×2</text><text x="129" y="110">÷2</text></g><g transform="translate(43 134) scale(.6)">${SPRITES.hero}</g><g transform="translate(88 132) scale(.6)">${SPRITES.hero}</g><g transform="translate(24 152) scale(.72)">${SPRITES.hero}</g><g transform="translate(64 150) scale(.72)">${SPRITES.hero}</g>`,
+  art: `<rect width="200" height="200" fill="#7fd3f7"/><circle cx="160" cy="34" r="16" fill="#fff6c8"/><path d="M0 74h200v126H0z" fill="#2aa7dc"/><path d="M78 74h44l78 126H0z" fill="#eef1f7"/><path d="M78 74L0 200h10L82 74zM122 74l78 126h-10L118 74z" fill="#ff8d2e"/><path d="M98 74h4l3 126h-10z" fill="#c9d2e0"/><path d="M44 70h54v62H44z" fill="#2a9df0ee"/><path d="M102 70h54v62h-54z" fill="#e8372cee"/><g fill="#fff" font-family="M PLUS Rounded 1c,sans-serif" font-weight="900" font-size="25" text-anchor="middle"><text x="71" y="110">×2</text><text x="129" y="110">÷2</text></g><g transform="translate(43 134) scale(.6)">${SPRITES.hero}</g><g transform="translate(88 132) scale(.6)">${SPRITES.hero}</g><g transform="translate(24 152) scale(.72)">${SPRITES.hero}</g><g transform="translate(64 150) scale(.72)">${SPRITES.hero}</g>`,
 
   start(stage, level, api) {
     const data = makeRunLevel(level);
@@ -84,7 +84,7 @@ GAMES.push({
     addEventListener('keydown', onKey);
 
     function text(s, tx, ty, size, color = '#fff') {
-      ctx.font = `${size}px "Dela Gothic One",sans-serif`;
+      ctx.font = `900 ${size}px "M PLUS Rounded 1c",sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = size / 5; ctx.strokeStyle = '#1d2140'; ctx.lineJoin = 'round';
       ctx.strokeText(s, tx, ty); ctx.fillStyle = color; ctx.fillText(s, tx, ty);
@@ -102,23 +102,26 @@ GAMES.push({
       for (const [dx, dy, i] of list) {
         const hop = running && !finished ? Math.abs(Math.sin(distance * 2.2 + i)) * 5 : 0;
         const s = size * p.k;
+        ctx.fillStyle = '#0002'; ctx.beginPath(); ctx.ellipse(p.x + dx * p.k, p.y + dy * p.k - 1, s * .34, s * .1, 0, 0, 7); ctx.fill(); // 足もとの影
         ctx.drawImage(image, p.x + dx * p.k - s / 2, p.y + (dy - hop) * p.k - s, s, s);
       }
       return p;
     }
 
+    const sky = ctx.createLinearGradient(0, 0, 0, HORIZON), sea = ctx.createLinearGradient(0, HORIZON, 0, H);
+    sky.addColorStop(0, '#4dbcf2'); sky.addColorStop(1, '#d3f2ff'); sea.addColorStop(0, '#5fc8ea'); sea.addColorStop(1, '#1590c8');
+    // 海の上の橋。左右の縁は、紅白を交互に塗ると速さが伝わる
     function drawRoad() {
-      ctx.fillStyle = '#ffb27a'; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(W / 2, 110, 62, 0, 7); ctx.fill();
-      ctx.fillStyle = '#e8743b'; ctx.fillRect(0, HORIZON, W, H);
-      const far = project(1.1, 80), near = project(1.1, -1.6);
-      ctx.fillStyle = '#59607e'; ctx.beginPath();
-      ctx.moveTo(W - far.x, far.y); ctx.lineTo(far.x, far.y); ctx.lineTo(near.x, near.y + 40); ctx.lineTo(W - near.x, near.y + 40); ctx.fill();
-      ctx.fillStyle = '#ffffff66';
-      for (let z = 60 - distance % 4; z > -1.6; z -= 4) {
-        const a = project(0, z), b2 = project(0, Math.max(-1.6, z - 1.6));
-        ctx.beginPath(); ctx.moveTo(a.x - 5 * a.k, a.y); ctx.lineTo(a.x + 5 * a.k, a.y);
-        ctx.lineTo(b2.x + 5 * b2.k, b2.y); ctx.lineTo(b2.x - 5 * b2.k, b2.y); ctx.fill();
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, HORIZON);
+      ctx.fillStyle = '#fff'; for (const [cx, cy, r] of [[70, 58, 20], [98, 48, 27], [130, 60, 19], [350, 88, 17], [374, 78, 23], [402, 90, 16]]) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); }
+      ctx.fillStyle = '#7fc38a'; ctx.beginPath(); ctx.ellipse(90, HORIZON, 90, 22, 0, Math.PI, 0); ctx.ellipse(400, HORIZON, 70, 32, 0, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = sea; ctx.fillRect(0, HORIZON, W, H);
+      const strip = (l, r2, z0, z1) => { const a = project(l, z0), b2 = project(r2, z0), c = project(r2, z1), d = project(l, z1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b2.x, b2.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.fill(); };
+      ctx.fillStyle = '#eef1f7'; strip(-1.08, 1.08, 80, -2.2);
+      for (let z = 60 - distance % 6, i = 0; z > -2.2; z -= 3, i++) {
+        const end = Math.max(-2.2, z - 3);
+        ctx.fillStyle = i % 2 ? '#fff' : '#ff6b3d'; strip(-1.16, -1.04, z, end); strip(1.04, 1.16, z, end);
+        if (i % 2) { ctx.fillStyle = '#d3dae6'; strip(-0.015, 0.015, z, end); }
       }
     }
 
@@ -131,9 +134,11 @@ GAMES.push({
       r.gates.forEach((op, i) => {
         const a = project(i ? 0.03 : -1, z), b2 = project(i ? 1 : -0.03, z);
         const h = 150 * a.k;
-        ctx.fillStyle = /[+×]/.test(op) ? '#2a9df0d9' : '#e8372cd9';
-        ctx.fillRect(a.x, a.y - h, b2.x - a.x, h);
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 5 * a.k; ctx.strokeRect(a.x, a.y - h, b2.x - a.x, h);
+        const good = /[+×]/.test(op), glass = ctx.createLinearGradient(0, a.y - h, 0, a.y);
+        glass.addColorStop(0, good ? '#2f9bffee' : '#ff4a42ee'); glass.addColorStop(1, good ? '#7cc8ff88' : '#ff9a9088');
+        ctx.fillStyle = glass; ctx.fillRect(a.x, a.y - h, b2.x - a.x, h);
+        ctx.fillStyle = good ? '#1567c4' : '#b81f1a'; // 左右の柱と上の梁
+        const post = 9 * a.k; ctx.fillRect(a.x, a.y - h, post, h); ctx.fillRect(b2.x - post, a.y - h, post, h); ctx.fillRect(a.x, a.y - h - post, b2.x - a.x, post * 1.6);
         text(op, (a.x + b2.x) / 2, a.y - h / 2, Math.max(17, 60 * a.k));
       });
     }

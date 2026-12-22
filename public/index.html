@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="スマホ広告でよく見る遊びを、広告なしで本当に遊べるミニゲーム集。ピン抜き、数字の塔、ゲートラン、色水ソート、駐車場、3つそろえの6本、全140面。毎日変わる「今日の1面」つき。">
-<meta name="theme-color" content="#ffd02e">
+<meta name="theme-color" content="#49b4f0">
 <!-- LINEなどで送ったときの紹介。URLは tools/set-url.mjs で書き込む -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="あの広告のゲーム">
@@ -18,18 +18,15 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
 <title>あの広告のゲーム</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;900&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<!-- ホーム画面。タイルは main.js が GAMES から作る -->
+<!-- ホーム画面。ゲームの札は main.js が GAMES から作る -->
 <main id="home">
-  <header>
-    <h1>あの広告のゲーム</h1>
-    <p>広告でよく見る遊びを、広告なしで本当に遊べます。</p>
-  </header>
+  <div class="hud"><span id="total"></span><button class="round mute" type="button"></button></div>
+  <h1 id="logo" aria-label="あの広告のゲーム"><span aria-hidden="true">あの広告の</span><b aria-hidden="true"><i>ゲ</i><i>ー</i><i>ム</i></b></h1>
   <a id="daily" href="#daily"></a>
-  <p id="total"></p>
   <nav id="tiles" aria-label="ゲーム一覧"></nav>
   <details id="about">
     <summary>記録の扱いと、このアプリについて</summary>
@@ -41,36 +38,43 @@
   </details>
 </main>
 
+<!-- 面を選ぶ地図 -->
+<main id="map" hidden>
+  <div class="hud"><a class="round" href="#home" aria-label="ゲーム一覧へ" data-icon="back"></a><h1 id="map-name"></h1><span id="map-stars"></span></div>
+  <div id="levels" role="group" aria-label="面を選ぶ"></div>
+  <button id="go" type="button" class="big"></button>
+</main>
+
 <!-- ゲーム画面。中身(stage)は各ゲームが描く -->
 <main id="play" hidden>
-  <div id="bar">
-    <a id="back" href="#home">一覧へ</a>
+  <div class="hud">
+    <a id="back" class="round" aria-label="戻る" data-icon="back"></a>
     <h1 id="name"></h1>
-    <div>
-      <button id="hint" type="button">ヒント</button>
-      <button id="mute" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="on" d="M16 8q3 4 0 8M19 5q5 7 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button>
-      <button id="retry" type="button" aria-label="やり直す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a8 8 0 1 1-2 6M4 4v5h5"/></svg></button>
-    </div>
+    <div><button class="round mute" type="button"></button><button id="retry" class="round" type="button" aria-label="やり直す" data-icon="retry"></button></div>
   </div>
-  <div id="levels" role="group" aria-label="面を選ぶ"></div>
   <p id="status" role="status"></p>
   <div id="wrap">
     <div id="stage"></div>
-    <div id="result" hidden>
-      <div role="dialog" aria-labelledby="rtitle">
-        <h3 id="rtitle"></h3>
-        <div id="rstars"></div>
-        <p id="rtext"></p>
-        <button id="rmain" type="button"></button>
-        <button id="rshare" type="button">結果を送る</button>
-        <button id="rsub" type="button">もう一度</button>
-      </div>
-    </div>
+    <div id="foot"><button id="hint" type="button" class="tool"></button></div>
   </div>
 </main>
 
+<!-- 結果 -->
+<div id="result" hidden>
+  <div id="confetti" aria-hidden="true"></div>
+  <div class="panel" role="dialog" aria-labelledby="rtitle">
+    <h3 id="rtitle"></h3>
+    <div id="rstars"></div>
+    <p id="rtext"></p>
+    <button id="rmain" type="button" class="big"></button>
+    <button id="rshare" type="button">結果を送る</button>
+    <button id="rsub" type="button">もう一度</button>
+  </div>
+</div>
+
 <!-- 読み込み順: 共通部品 → 各ゲーム → 画面の切り替え -->
 <script src="contact.js"></script>
+<script src="js/scenes.js"></script>
 <script src="js/common.js"></script>
 <script src="js/games/pin.js"></script>
 <script src="js/games/tower.js"></script>

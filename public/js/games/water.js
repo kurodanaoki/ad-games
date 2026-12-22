@@ -13,7 +13,7 @@ const WATER_LEVELS = [
   { colors: 8, seed: 187, par: 34, secret: true },
 ];
 const FULL = 4; // 試験管1本に入る段数
-const INKS = ['#ff5a4f', '#4aa8ff', '#ffd02e', '#4cc96a', '#c78bf5', '#ff9ccb', '#ff9838', '#9fb0bd'];
+const INKS = ['#f4524d', '#3e8ef7', '#ffd23f', '#3fc66b', '#a566ee', '#ff8cc6', '#ff9433', '#a9bccb'];
 const MARKS = ['●', '▲', '■', '★', '◆', '♥', '✚', '◎']; // 色だけに頼らず見分けるための印
 
 function makeWaterLevel(level) {
@@ -89,11 +89,11 @@ GAMES.push({
       if (moves) return { colors: 7, seed: s, par: moves.length };
     }
   },
-  art: `<rect width="200" height="200" fill="#d9f3ec"/><path d="M0 166h200v34H0z" fill="#8a5a3c"/><path d="M0 166h200v8H0z" fill="#b27a53"/>` +
-    [[22, [0, 1, 2, 1]], [80, [3, 3, 0]], [138, [2, 1, 3, 0]]].map(([x, t]) =>
-      `<clipPath id="t${x}"><path d="M${x} 30h40v114a20 20 0 0 1-40 0z"/></clipPath><path d="M${x} 30h40v114a20 20 0 0 1-40 0z" fill="#fff"/><g clip-path="url(#t${x})">` +
-      t.map((c, i) => `<path d="M${x} ${134 - i * 30}h40v30h-40z" fill="${INKS[c]}"/>`).join('') +
-      `<path d="M${x + 6} 30h6v140h-6z" fill="#ffffff80"/></g><path d="M${x} 30v114a20 20 0 0 0 40 0V30M${x - 5} 30h50" fill="none" stroke="#1d2140" stroke-width="5" stroke-linecap="round"/>`).join(''),
+  art: `<rect width="200" height="200" fill="#262a5f"/><circle cx="164" cy="36" r="20" fill="#fff3cc"/><path d="M0 170l50-50 40 34 50-56 60 60v42H0z" fill="#1d1f4d"/>` +
+    [[24, [0, 1, 2, 1]], [80, [3, 3, 0]], [136, [2, 4, 3, 4]]].map(([x, t]) =>
+      `<clipPath id="t${x}"><path d="M${x} 44h40v112a20 20 0 0 1-40 0z"/></clipPath><path d="M${x} 44h40v112a20 20 0 0 1-40 0z" fill="#fff" opacity=".14"/><g clip-path="url(#t${x})">` +
+      t.map((c, i) => `<path d="M${x} ${146 - i * 28}h40v31h-40z" fill="${INKS[c]}"/>`).join('') +
+      `<path d="M${x + 6} 50h6v112h-6z" fill="#ffffff70"/></g><path d="M${x} 44v112a20 20 0 0 0 40 0V44M${x - 4} 44h48" fill="none" stroke="#e9efff" stroke-width="4.5" stroke-linecap="round"/>`).join(''),
 
   start(stage, level, api) {
     let tubes = makeWaterLevel(level);
@@ -107,7 +107,7 @@ GAMES.push({
     let glow = [];
     const history = []; // 1手ごとの状態を積み、「1手戻す」で取り出す
     stage.className = 'water';
-    stage.innerHTML = '<div class="tubes"></div><div class="tools"><button type="button" class="tool" id="undo">1手戻す</button></div>';
+    stage.innerHTML = `<div class="tubes"></div><div class="tools"><button type="button" class="tool" id="undo">${ICON.undo}<small>1手戻す</small></button></div>`;
     const box = stage.firstChild, undo = stage.querySelector('#undo');
     box.style.gridTemplateColumns = `repeat(${tubes.length > 5 ? Math.ceil(tubes.length / 2) : tubes.length},minmax(0,1fr))`;
     const tell = () => api.status(history.length ? `${history.length}手目。${set.par}手以内なら星3つです。` : set.secret ? '「?」の色は、一番上に来ると分かります。' : '試験管を選び、注ぎ先を押します。上の色が同じか、空の試験管に注げます。');
