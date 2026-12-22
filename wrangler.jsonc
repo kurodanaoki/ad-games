@@ -1,0 +1,10 @@
+{
+  // Cloudflareへの公開設定。public フォルダの中身だけが公開される
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "ad-games", // 公開URLの先頭になる（https://ad-games.あなたのサブドメイン.workers.dev）
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "404-page"
+  }
+}

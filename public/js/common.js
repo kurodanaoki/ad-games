@@ -41,3 +41,37 @@ function loop(draw) {
   }
   return function stop() { alive = false; cancelAnimationFrame(id); };
 }
+
+// 効果音。音のファイルは使わず、その場で波形を作って鳴らす
+// 1つの音 = [高さHz, 終わりの高さHz, 始まる秒, 長さ秒, 波の形, 大きさ]
+const SOUNDS = {
+  tap: [[520, 520, 0, .06, 'triangle', .25]],
+  pour: [[300, 720, 0, .22, 'sine', .25]],
+  pin: [[900, 300, 0, .12, 'triangle', .3]],
+  good: [[520, 780, 0, .12, 'triangle', .3]],
+  bad: [[260, 150, 0, .18, 'square', .12]],
+  hit: [[180, 70, 0, .12, 'square', .15]],
+  go: [[140, 420, 0, .35, 'sawtooth', .1]],
+  bump: [[120, 60, 0, .2, 'square', .2]],
+  win: [[523, 523, 0, .14, 'triangle', .3], [659, 659, .12, .14, 'triangle', .3], [784, 784, .24, .3, 'triangle', .3]],
+  lose: [[330, 300, 0, .2, 'triangle', .25], [230, 160, .2, .4, 'triangle', .25]],
+};
+const audio = { on: true, ctx: null };
+function sound(name) {
+  if (!audio.on || !audio.ctx || audio.ctx.state !== 'running') return;
+  for (const [from, to, wait, sec, type, volume] of SOUNDS[name]) {
+    const t = audio.ctx.currentTime + wait;
+    const o = audio.ctx.createOscillator(), v = audio.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + sec);
+    v.gain.setValueAtTime(volume, t); v.gain.exponentialRampToValueAtTime(.001, t + sec);
+    o.connect(v).connect(audio.ctx.destination); o.start(t); o.stop(t + sec);
+  }
+}
+// ブラウザの決まりで、音は利用者が画面を触ってからでないと鳴らせない
+function unlockSound() {
+  try {
+    audio.ctx = audio.ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {});
+  } catch (_) { /* 音が出ない環境でも遊べるようにする */ }
+}

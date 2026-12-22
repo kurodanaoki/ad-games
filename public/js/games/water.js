@@ -67,10 +67,10 @@ GAMES.push({
       if (!btn || over) return;
       const i = Number(btn.dataset.i);
       if (picked === null) {
-        if (tubes[i].length) picked = i;
+        if (tubes[i].length) { picked = i; sound('tap'); }
       } else {
         const next = pour(tubes, picked, i);
-        if (next) { history.push(tubes); tubes = next; picked = null; }
+        if (next) { history.push(tubes); tubes = next; picked = null; sound('pour'); }
         else picked = picked === i || !tubes[i].length ? null : i; // 注げないときは選び直しとみなす
       }
       if (waterDone(tubes)) { over = true; timer = setTimeout(() => api.win(`${history.length}手でそろいました。`), 350); }

@@ -146,8 +146,11 @@ GAMES.push({
         distance += data.speed * dt;
         for (const r of rows) {
           if (r.z > before && r.z <= distance) {
-            if (r.gates) count = applyGate(count, r.gates[x < 0 ? 0 : 1]);
-            else if ((x < 0 ? -1 : 1) === r.side) count = Math.max(0, count - r.enemy);
+            if (r.gates) {
+              const next = applyGate(count, r.gates[x < 0 ? 0 : 1]);
+              sound(next > count ? 'good' : 'bad');
+              count = next;
+            } else if ((x < 0 ? -1 : 1) === r.side) { count = Math.max(0, count - r.enemy); sound('hit'); }
             if (count === 0) { finished = true; api.lose('仲間がいなくなりました。'); }
           }
         }

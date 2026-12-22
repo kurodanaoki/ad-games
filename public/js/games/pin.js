@@ -320,7 +320,7 @@ GAMES.push({
       btn.style.top = (y - pad) / sim.rows.length * 100 + '%';
       btn.style.width = (w + pad * 2) / 12 * 100 + '%';
       btn.style.height = (h + pad * 2) / sim.rows.length * 100 + '%';
-      btn.onclick = () => { if (finished) return; sim.pull(p); sincePull = 0; btn.remove(); };
+      btn.onclick = () => { if (finished) return; sim.pull(p); sound('pin'); sincePull = 0; btn.remove(); };
       stage.append(btn);
     }
 

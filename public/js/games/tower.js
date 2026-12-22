@@ -90,6 +90,7 @@ GAMES.push({
         api.lose(f.op ? '強さが0になりました。' : `強さ${power}では、${f.n}の敵に勝てません。`);
         return;
       }
+      sound(f.op ? (f.op === '×2' ? 'good' : 'bad') : 'hit');
       power = next; f.done = true; here = f;
       if (towers[now].every(g => g.done)) now++;
       render();

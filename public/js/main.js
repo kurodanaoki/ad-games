@@ -55,9 +55,10 @@
         if (!r.done.includes(level)) r.done.push(level);
         store();
         drawLevels();
+        sound('win');
         showResult(true, t);
       },
-      lose: t => showResult(false, t),
+      lose(t) { sound('lose'); showResult(false, t); },
     });
   }
 
@@ -79,6 +80,15 @@
   $('levels').onclick = e => { const b = e.target.closest('button'); if (b) play(Number(b.dataset.i)); };
   $('retry').onclick = () => play(level);
   $('rsub').onclick = () => play(level);
+
+  // 音の設定も、クリア記録と同じ場所に覚えておく
+  audio.on = save.sound !== false;
+  const drawMute = () => { $('mute').textContent = audio.on ? '音あり' : '音なし'; $('mute').setAttribute('aria-pressed', String(audio.on)); };
+  $('mute').onclick = () => { audio.on = !audio.on; save.sound = audio.on; store(); drawMute(); sound('tap'); };
+  drawMute();
+  for (const type of ['pointerup', 'keydown']) addEventListener(type, unlockSound, true);
+
+  if (/^https:\/\//.test(CONTACT_URL)) { $('contact').hidden = false; $('contact').firstChild.href = CONTACT_URL; }
 
   // URLの # の後ろでどの画面かを決める。戻るボタンも自然に効く
   function route() {

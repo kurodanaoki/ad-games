@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="スマホ広告でよく見る遊びを、広告なしで本当に遊べるミニゲーム集。ピン抜き、数字の塔、ゲートラン、色水ソート、駐車場の5本、全40面。">
+<meta name="theme-color" content="#ffd02e">
+<!-- LINEなどで送ったときの紹介。URLは tools/set-url.mjs で書き込む -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="あの広告のゲーム">
+<meta property="og:description" content="広告でよく見る遊びを、広告なしで本当に遊べます。5本、全40面。登録なし、無料。">
+<meta property="og:url" content="/">
+<meta property="og:image" content="/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<title>あの広告のゲーム</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<!-- ホーム画面。タイルは main.js が GAMES から作る -->
+<main id="home">
+  <header>
+    <h1>あの広告のゲーム</h1>
+    <p>広告でよく見る遊びを、広告なしで本当に遊べます。</p>
+  </header>
+  <nav id="tiles" aria-label="ゲーム一覧"></nav>
+  <details id="about">
+    <summary>記録の扱いと、このアプリについて</summary>
+    <p>どの面をクリアしたかと音の設定を、このブラウザの中だけに保存します。作った人にも、ほかの人にも送られません。ブラウザのサイトデータを消すと、記録も消えます。</p>
+    <p>ページの配信にCloudflare、文字の表示にGoogle Fontsを使っています。そのとき、IPアドレスなどの接続情報がそれぞれの会社に届きます。</p>
+    <p>絵と面はすべて自作です。特定のゲームや会社とは関係ありません。</p>
+    <p id="contact" hidden><a target="_blank" rel="noopener">問い合わせ</a></p>
+  </details>
+</main>
+
+<!-- ゲーム画面。中身(stage)は各ゲームが描く -->
+<main id="play" hidden>
+  <div id="bar">
+    <a id="back" href="#home">一覧へ</a>
+    <h2 id="name"></h2>
+    <div><button id="mute" type="button"></button><button id="retry" type="button">やり直す</button></div>
+  </div>
+  <div id="levels" role="group" aria-label="面を選ぶ"></div>
+  <p id="status" role="status"></p>
+  <div id="wrap">
+    <div id="stage"></div>
+    <div id="result" hidden>
+      <div role="dialog" aria-labelledby="rtitle">
+        <h3 id="rtitle"></h3>
+        <p id="rtext"></p>
+        <button id="rmain" type="button"></button>
+        <button id="rsub" type="button">もう一度</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- 読み込み順: 共通部品 → 各ゲーム → 画面の切り替え -->
+<script src="contact.js"></script>
+<script src="js/common.js"></script>
+<script src="js/games/pin.js"></script>
+<script src="js/games/tower.js"></script>
+<script src="js/games/run.js"></script>
+<script src="js/games/water.js"></script>
+<script src="js/games/park.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
