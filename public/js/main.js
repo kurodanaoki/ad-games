@@ -14,7 +14,7 @@
   function store() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (_) {} }
 
   let game = null, level = 0, stop = null, hint = null, fails = 0;
-  let daily = false; // 今日の1面を遊んでいるか
+  let daily = null;  // 今日の1面を遊んでいるときは、その日付とゲーム。遊ぶうちに0時を過ぎても、始めた日の記録にする
 
   // ---------- 今日の1面 ----------
   // 日付から種を作るので、同じ日はだれが開いても同じ面になる
@@ -28,9 +28,10 @@
   // 昨日か今日に遊んでいれば続いている。1日空いたら0に戻る
   const streak = () => save.daily && dayNumber(dayKey()) - dayNumber(save.daily.last) <= 1 ? save.daily.streak : 0;
   function winDaily(stars) {
-    const key = dayKey(), before = save.daily || { streak: 0, best: 0 };
+    const key = daily.key, before = save.daily || { streak: 0, best: 0 };
     if (before.last === key) before.stars = Math.max(before.stars, stars);
-    else { const n = streak() + 1; save.daily = { last: key, streak: n, best: Math.max(before.best, n), stars }; }
+    else if (before.last > key) return; // もう次の日の分を終えている
+    else { const n = before.last && dayNumber(key) - dayNumber(before.last) === 1 ? before.streak + 1 : 1; save.daily = { last: key, streak: n, best: Math.max(before.best, n), stars }; }
   }
 
   const starRow = (n, max = 3) => `<span class="stars" role="img" aria-label="星${n}つ">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
@@ -38,7 +39,7 @@
   // ---------- 一覧 ----------
   function showHome() {
     leave();
-    game = null; daily = false;
+    game = null; daily = null;
     $('play').hidden = true;
     $('home').hidden = false;
     const t = today(), cleared = save.daily && save.daily.last === t.key, days = streak();
@@ -124,7 +125,7 @@
   }
 
   $('rshare').onclick = async () => {
-    const t = today(), url = location.href.split('#')[0];
+    const t = daily, url = location.href.split('#')[0];
     const text = `あの広告のゲーム ${t.key.replaceAll('-', '/')}\n今日の1面：${t.game.name} ${'★'.repeat(save.daily.stars)}${'☆'.repeat(3 - save.daily.stars)}\n${save.daily.streak}日連続\n${url}`;
     try {
       if (navigator.share) await navigator.share({ text });
@@ -156,12 +157,12 @@
     const name = location.hash.slice(1);
     if (name === 'daily') {
       const t = today();
-      game = t.game; daily = true;
+      game = t.game; daily = t;
       play(game.daily(t.seed));
     } else {
       const found = GAMES.find(g => g.id === name);
       if (!found) { showHome(); return; }
-      game = found; daily = false;
+      game = found; daily = null;
       play(Math.min(record(game.id).last, game.levels - 1));
     }
     scrollTo(0, 0);

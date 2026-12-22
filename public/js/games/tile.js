@@ -94,10 +94,14 @@ GAMES.push({
     stage.innerHTML = '<div class="pile"></div><div class="aside"></div><div class="tray" role="group" aria-label="手元の札"></div><div class="tools"><button type="button" class="tool" data-t="undo"></button><button type="button" class="tool" data-t="aside"></button></div>';
     const [pile, asideBox, trayBox, tools] = stage.children;
 
+    // 札のない上下を切り取り、手元の枠までの距離を縮める
+    const top = Math.min(...tiles.map(t => t.y)), rows = Math.max(...tiles.map(t => t.y)) + 2 - top;
+    pile.style.aspectRatio = `${TILE_W} / ${rows + 0.6}`;
+
     function render(hint) {
       pile.innerHTML = left.map(t => {
         const free = isFree(t, left);
-        return `<button type="button" class="tile ${hint === t.id ? 'hint' : ''}" data-id="${t.id}" ${free ? '' : 'disabled'} aria-label="${TILE_NAMES[t.kind]}" style="left:${t.x / TILE_W * 100}%;top:${t.y / TILE_H * 100}%;z-index:${t.z + 1}">${tileFace(t.kind)}</button>`;
+        return `<button type="button" class="tile ${hint === t.id ? 'hint' : ''}" data-id="${t.id}" ${free ? '' : 'disabled'} aria-label="${TILE_NAMES[t.kind]}" style="left:${t.x / TILE_W * 100}%;top:${(t.y - top) / (rows + 0.6) * 100}%;z-index:${t.z + 1}">${tileFace(t.kind)}</button>`;
       }).join('');
       asideBox.innerHTML = aside.map(t => `<button type="button" class="tile ${hint === t.id ? 'hint' : ''}" data-id="${t.id}" aria-label="よけた札 ${TILE_NAMES[t.kind]}">${tileFace(t.kind)}</button>`).join('');
       trayBox.innerHTML = Array.from({ length: TRAY }, (_, i) => `<span class="${tray[i] ? 'tile' : ''}" ${tray[i] ? `role="img" aria-label="${TILE_NAMES[tray[i].kind]}"` : ''}>${tray[i] ? tileFace(tray[i].kind) : ''}</span>`).join('');

@@ -43,7 +43,7 @@ header p{margin:8px 0 0}
 #bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #bar h2{font-size:18px;text-align:center}
 #bar div{display:flex;gap:6px}
-#bar button{min-width:44px;justify-content:center;border:0;border-radius:12px;background:#fff;min-height:44px;font-size:14px;padding:0 10px}
+#bar button{white-space:nowrap;min-width:44px;justify-content:center;border:0;border-radius:12px;background:#fff;min-height:44px;font-size:14px;padding:0 10px}
 #bar #hint{background:var(--ink);color:var(--sun);padding:0 12px}
 #bar svg{width:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #mute .off,#mute[aria-pressed=false] .on{display:none}#mute[aria-pressed=false] .off{display:inline}
@@ -119,3 +119,5 @@ header p{margin:8px 0 0}
 .shake{animation:shake .2s}
 @keyframes shake{25%{translate:3px 0}75%{translate:-3px 0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+@media(max-width:350px){#bar{gap:4px}#bar div{gap:3px}#bar h2{font-size:13px;white-space:nowrap}#bar button,#bar #hint{padding:0 7px;font-size:13px}}
