@@ -1,10 +1,10 @@
 // 全ての面がクリアできるかを確かめる。実行: node tests/check.js
-// 1本だけ調べるとき: node tests/check.js pin（tower / run / water / park / tile / daily も同じ）
+// 1本だけ調べるとき: node tests/check.js pin（tower / run / water / park / tile / line / daily も同じ）
 // ピン抜きの1面だけ: node tests/check.js pin 8
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8');
-const code = ['scenes.js', 'common.js', 'games/pin.js', 'games/tower.js', 'games/run.js', 'games/water.js', 'games/park.js', 'games/tile.js'].map(read).join('\n');
-const G = vm.runInThisContext(`(()=>{${code};return {PIN_LEVELS,PinSim,makeRandom,makeTowerLevel,allOutcomes,makeRunLevel,applyGate,makeWaterLevel,pour,waterDone,TOWER_SETTINGS,WATER_LEVELS,PARK_SETTINGS,PARK_LIVES,makeParkLevel,lookAhead,carCells,solveWater,TILE_SETTINGS,TRAY,makeTileLevel,isFree,GAMES}})()`);
+const code = ['scenes.js', 'common.js', 'games/pin.js', 'games/tower.js', 'games/run.js', 'games/water.js', 'games/park.js', 'games/tile.js', 'games/line.js'].map(read).join('\n');
+const G = vm.runInThisContext(`(()=>{${code};return {PIN_LEVELS,PinSim,makeRandom,makeTowerLevel,allOutcomes,makeRunLevel,applyGate,makeWaterLevel,pour,waterDone,TOWER_SETTINGS,WATER_LEVELS,PARK_SETTINGS,PARK_LIVES,makeParkLevel,lookAhead,carCells,solveWater,LINE_LEVELS,makeLineLevel,lineDone,near,TILE_SETTINGS,TRAY,makeTileLevel,isFree,GAMES}})()`);
 let failed = 0;
 const only = process.argv[2];
 const want = name => !only || only === name;
@@ -84,12 +84,22 @@ function checkTile(name, set) {
 }
 if (want('tile')) G.TILE_SETTINGS.forEach((set, l) => checkTile(`tile ${l + 1}`, set));
 
+// 色つなぎ: 答えの線が隣どうしのマスだけを通り、全部のマスをちょうど1回ずつうめること
+function checkLine(name, set) {
+  const { w, h, answer } = G.makeLineLevel(set), cells = answer.flat();
+  const ok = answer.length === set.lines && new Set(cells).size === w * h && cells.length === w * h && answer.every(a => a.length >= 3 && a.every((c, i) => !i || G.near(a[i - 1], c, w))) && G.lineDone(answer, answer, w * h) && !G.lineDone(answer.map((a, i) => (i ? a : a.slice(1))), answer, w * h);
+  const easy = answer.filter(a => G.near(a[0], a.at(-1), w)).length;
+  report(name, ok && easy <= 1, `色つなぎ ${w}×${h} 線${answer.length}本 すぐつながる線${easy}本`);
+}
+if (want('line')) G.LINE_LEVELS.forEach((set, l) => checkLine(`line ${l + 1}`, set));
+
 // 今日の1面: 今日から90日分が、どれも解けること
 if (want('daily')) {
   const from = Math.floor(Date.now() / 86400000);
   for (let d = from; d < from + 90; d++) {
-    const id = ['tile', 'park', 'water'][d % 3], set = G.GAMES.find(g => g.id === id).daily(d * 101);
+    const id = ['tile', 'park', 'water', 'line'][d % 4], set = G.GAMES.find(g => g.id === id).daily(d * 101);
     if (id === 'tile') checkTile(`daily ${d}`, set);
+    if (id === 'line') checkLine(`daily ${d}`, set);
     if (id === 'water') report(`daily ${d}`, set.par > 0, `色水 ${set.par}手`);
     if (id === 'park') report(`daily ${d}`, G.makeParkLevel(set).cars.length >= 14, `駐車場 ${G.makeParkLevel(set).cars.length}台`);
   }

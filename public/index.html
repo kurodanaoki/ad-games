@@ -5,12 +5,12 @@
 <!-- ここに書いていない場所の部品は読み込まない、という安全設定 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="スマホ広告でよく見る遊びを、広告なしで本当に遊べるミニゲーム集。ピン抜き、数字の塔、ゲートラン、色水ソート、駐車場、3つそろえの6本、全140面。毎日変わる「今日の1面」つき。">
+<meta name="description" content="スマホ広告でよく見る遊びを、広告なしで本当に遊べるミニゲーム集。ピン抜き、数字の塔、ゲートラン、色水ソート、駐車場、3つそろえの7本、全160面。毎日変わる「今日の1面」つき。">
 <meta name="theme-color" content="#49b4f0">
 <!-- LINEなどで送ったときの紹介。URLは tools/set-url.mjs で書き込む -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="あの広告のゲーム">
-<meta property="og:description" content="広告でよく見る遊びを、広告なしで本当に遊べます。6本、全140面と、毎日変わる1面。登録なし、無料。">
+<meta property="og:description" content="広告でよく見る遊びを、広告なしで本当に遊べます。7本、全160面と、毎日変わる1面。登録なし、無料。">
 <meta property="og:url" content="https://kurodanaoki.github.io/ad-games/">
 <meta property="og:image" content="https://kurodanaoki.github.io/ad-games/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -30,12 +30,24 @@
   <nav id="tiles" aria-label="ゲーム一覧"></nav>
   <details id="about">
     <summary>記録の扱いと、このアプリについて</summary>
-    <p>クリアした面、星の数、連続日数、音の設定を、このブラウザの中だけに保存します。作った人にも、ほかの人にも送られません。ブラウザのサイトデータを消すと、記録も消えます。</p>
+    <p>クリアした面、星の数、今日の1面をクリアした日、音の設定を、このブラウザの中だけに保存します。作った人にも、ほかの人にも送られません。ブラウザのサイトデータを消すと、記録も消えます。</p>
     <p>ページの配信にGitHub PagesまたはCloudflare、文字の表示にGoogle Fontsを使っています。そのとき、IPアドレスなどの接続情報がそれぞれの会社に届きます。</p>
     <p>絵と面はすべて自作です。特定のゲームや会社とは関係ありません。</p>
     <p><button id="clear" type="button">記録を全部消す</button></p>
     <p id="contact" hidden><a target="_blank" rel="noopener">問い合わせ</a></p>
   </details>
+</main>
+
+<!-- 今日の1面のカレンダーと、トロフィーの棚。中身は main.js が作る -->
+<main id="calendar" class="sheet-page" hidden>
+  <div class="hud"><a class="round" href="#home" aria-label="ゲーム一覧へ" data-icon="back"></a><h1>今日の1面</h1><span></span></div>
+  <div id="cal-top" class="plate"></div>
+  <div class="plate"><div class="cal-head"><button id="cal-prev" type="button" class="round" aria-label="前の月" data-icon="prev"></button><h2 id="cal-month"></h2><button id="cal-next" type="button" class="round" aria-label="次の月" data-icon="next"></button></div><div id="cal-days"></div></div>
+  <p class="plate small">遊べなかった日も、後から挑戦できます。空いた日をうめると、連続記録もつながります。</p>
+</main>
+<main id="trophy" class="sheet-page" hidden>
+  <div class="hud"><a class="round" href="#home" aria-label="ゲーム一覧へ" data-icon="back"></a><h1>トロフィー</h1><span id="trophy-count"></span></div>
+  <div id="shelf"></div>
 </main>
 
 <!-- 面を選ぶ地図 -->
@@ -66,6 +78,7 @@
     <h3 id="rtitle"></h3>
     <div id="rstars"></div>
     <p id="rtext"></p>
+    <div id="rwon"></div>
     <button id="rmain" type="button" class="big"></button>
     <button id="rshare" type="button">結果を送る</button>
     <button id="rsub" type="button">もう一度</button>
@@ -82,6 +95,7 @@
 <script src="js/games/water.js"></script>
 <script src="js/games/park.js"></script>
 <script src="js/games/tile.js"></script>
+<script src="js/games/line.js"></script>
 <script src="js/main.js"></script>
 <script src="pwa.js"></script>
 </body>

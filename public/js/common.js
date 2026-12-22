@@ -56,8 +56,11 @@ const SOUNDS = {
   win: [[523, 523, 0, .14, 'triangle', .3], [659, 659, .12, .14, 'triangle', .3], [784, 784, .24, .3, 'triangle', .3]],
   lose: [[330, 300, 0, .2, 'triangle', .25], [230, 160, .2, .4, 'triangle', .25]],
 };
+const BUZZ = { bump: 60, hit: 25, pin: 15, good: 15, lose: [80, 60, 120], win: [30, 50, 30, 50, 60] };
 const audio = { on: true, ctx: null };
 function sound(name) {
+  // 音を消していなければ、ぶつかったときや終わったときに短く振動させる（iPhoneのブラウザは対応していない）
+  if (audio.on && BUZZ[name]) try { navigator.vibrate?.(BUZZ[name]); } catch (_) {}
   if (!audio.on || !audio.ctx || audio.ctx.state !== 'running') return;
   for (const [from, to, wait, sec, type, volume] of SOUNDS[name]) {
     const t = audio.ctx.currentTime + wait;
