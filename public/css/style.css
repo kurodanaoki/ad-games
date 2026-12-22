@@ -1,4 +1,4 @@
-:root{color-scheme:light;--sun:#ffd02e;--ink:#1d2140;--red:#e8372c;--sky:#38b6e8;--white:#fff}
+:root{color-scheme:light;--sun:#ffd02e;--ink:#1d2140;--red:#d62e23;--sky:#38b6e8;--white:#fff}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--sun);color:var(--ink);font:500 16px/1.55 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;overflow-x:clip}
@@ -41,7 +41,7 @@ header p{margin:8px 0 0}
 /* ゲーム画面 */
 #play{max-width:520px;margin:auto;padding:12px 16px 24px}
 #bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#bar h2{font-size:18px;text-align:center}
+#bar h1{font-size:18px;text-align:center}
 #bar div{display:flex;gap:6px}
 #bar button{white-space:nowrap;min-width:44px;justify-content:center;border:0;border-radius:12px;background:#fff;min-height:44px;font-size:14px;padding:0 10px}
 #bar #hint{background:var(--ink);color:var(--sun);padding:0 12px}
@@ -120,4 +120,4 @@ header p{margin:8px 0 0}
 @keyframes shake{25%{translate:3px 0}75%{translate:-3px 0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
-@media(max-width:350px){#bar{gap:4px}#bar div{gap:3px}#bar h2{font-size:13px;white-space:nowrap}#bar button,#bar #hint{padding:0 7px;font-size:13px}}
+@media(max-width:350px){#bar{gap:4px}#bar div{gap:3px}#bar h1{font-size:13px;white-space:nowrap}#bar button,#bar #hint{padding:0 7px;font-size:13px}}
