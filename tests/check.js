@@ -4,11 +4,14 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8');
 const code = ['scenes.js', 'common.js', 'games/pin.js', 'games/tower.js', 'games/run.js', 'games/water.js', 'games/park.js', 'games/tile.js', 'games/line.js'].map(read).join('\n');
-const G = vm.runInThisContext(`(()=>{${code};return {PIN_LEVELS,PinSim,makeRandom,makeTowerLevel,allOutcomes,makeRunLevel,applyGate,makeWaterLevel,pour,waterDone,TOWER_SETTINGS,WATER_LEVELS,PARK_SETTINGS,PARK_LIVES,makeParkLevel,lookAhead,carCells,solveWater,LINE_LEVELS,makeLineLevel,lineDone,near,TILE_SETTINGS,TRAY,makeTileLevel,isFree,GAMES}})()`);
+const G = vm.runInThisContext(`(()=>{${code};return {PIN_LEVELS,PIN_STARS,PinSim,makeRandom,makeTowerLevel,allOutcomes,makeRunLevel,applyGate,makeWaterLevel,pour,waterDone,TOWER_SETTINGS,WATER_LEVELS,PARK_SETTINGS,PARK_LIVES,makeParkLevel,lookAhead,carCells,solveWater,LINE_LEVELS,makeLineLevel,lineDone,near,TILE_SETTINGS,TRAY,makeTileLevel,isFree,solveTile,GAMES}})()`);
 let failed = 0;
 const only = process.argv[2];
 const want = name => !only || only === name;
 const report = (name, ok, info) => { if (!ok) failed++; console.log(ok ? 'OK' : 'NG', name, info); };
+
+// 難しさの目安。from 面までは100%近く、最後の面で last% になるよう、まっすぐ下げる
+const goalRate = (l, from, last) => l < from ? 100 : 95 - (95 - last) * (l - from) / (19 - from);
 
 const orders = a => a.length ? a.flatMap((v, i) => orders(a.filter((_, j) => j !== i)).map(r => [v, ...r])) : [[]];
 // ピン抜き: 全ての順番を試す。勝てる順番は乱数を変えても勝てるかも見る
@@ -21,6 +24,18 @@ function playPins(map, order, seed) {
   }
   return 'wait';
 }
+// 結果の札が出るまで流したときに、届いた金貨の枚数。負けたら0
+function pinGold(map, order, seed) {
+  const s = new G.PinSim(map, G.makeRandom(seed));
+  for (const k of order) {
+    s.pull(s.pins[k]);
+    for (let i = 0; i < 1200 && !s.result; i++) s.step();
+    if (s.result) break;
+  }
+  if (s.result !== 'win') return 0;
+  while (!s.settled()) s.step();
+  return s.collected;
+}
 if (want('pin')) G.PIN_LEVELS.forEach((map, l) => {
   if (process.argv[3] && Number(process.argv[3]) !== l + 1) return;
   if (map.split('\n').some(r => r.length !== 12)) report(`pin ${l + 1}`, false, '横幅が12でない');
@@ -28,7 +43,10 @@ if (want('pin')) G.PIN_LEVELS.forEach((map, l) => {
   const all = orders([...Array(n).keys()]);
   const wins = all.filter(o => playPins(map, o, 1) === 'win');
   const sure = wins.filter(o => [2, 3, 4, 5, 6].every(s => playPins(map, o, s) === 'win'));
-  report(`pin ${l + 1}`, sure.length > 0 && (l === 0 || wins.length < all.length), `勝てる順番 ${wins.length}/${all.length} (安定 ${sure.length}) 例 ${sure[0]}`);
+  // 星3つは、乱数を変えても取れる順番がある枚数にする
+  const three = G.PIN_STARS[l], star = sure.find(o => [1, 2, 3, 4].every(s => pinGold(map, o, s) >= three));
+  const ok = sure.length > 0 && (l === 0 || wins.length < all.length) && star && three >= new G.PinSim(map).need;
+  report(`pin ${l + 1}`, ok, `勝てる順番 ${wins.length}/${all.length} (安定 ${sure.length}) 例 ${sure[0]} 星3つ(${three}枚)の順番 ${star}`);
 });
 
 // 数字の塔: 最善ならボスに勝て、かつ負ける順番もあること
@@ -41,14 +59,14 @@ if (want('tower')) G.TOWER_SETTINGS.forEach((_, l) => {
 
 if (want('run')) for (let l = 0; l < 20; l++) {
   const d = G.makeRunLevel(l);
-  let worst = d.start, wins = 0;
-  const rnd = G.makeRandom(9);
-  for (let k = 0; k < 2000; k++) {
-    let c = d.start;
-    for (const r of d.rows) { const s = rnd() < .5 ? 0 : 1; c = r.gates ? G.applyGate(c, r.gates[s]) : (s ? 1 : -1) === r.side ? Math.max(0, c - r.enemy) : c; if (!c) break; }
-    if (c > d.boss) wins++;
-  }
-  report(`run ${l + 1}`, d.best > d.boss, `最善${d.best} ボス${d.boss} でたらめ操作の勝率${(wins / 20).toFixed(1)}%`);
+  const rnd = G.makeRandom(9), side = () => (rnd() < .5 ? 0 : 1);
+  const enter = (c, r, s) => r.gates ? G.applyGate(c, r.gates[s]) : Math.max(0, c - r.enemies[s]);
+  // pick(段) で左右を選ぶ人が、2000回遊んで勝つ割合（%）
+  const rate = pick => { let wins = 0; for (let k = 0; k < 2000; k++) if (d.rows.reduce((c, r) => enter(c, r, pick(r)), d.start) > d.boss) wins++; return wins / 20; };
+  // 考えずに、青いゲートと少ない方の敵を選ぶだけの人。両方青なら、どちらかをでたらめに選ぶ
+  const blue = rate(r => { const [a, b] = r.gates ? r.gates.map(g => (/[+×]/.test(g) ? 1 : 0)) : r.enemies.map(n => -n); return a === b ? side() : a > b ? 0 : 1; });
+  const most = d.rows.reduce((c, r) => Math.max(enter(c, r, 0), enter(c, r, 1)), d.start), goal = goalRate(l, 5, 20);
+  report(`run ${l + 1}`, most === d.best && d.best > d.boss && Math.abs(blue - goal) < 6, `最善${d.best} ボス${d.boss} でたらめ操作の勝率${rate(side).toFixed(1)}% 青を選ぶだけの人の勝率${blue.toFixed(1)}%（目安${goal.toFixed(0)}%）`);
 }
 
 // 色水: 解き方を実際に見つけ、その手順をなぞって確かめる。星3つの目安の手数でも解けること
@@ -60,7 +78,8 @@ if (want('water')) G.WATER_LEVELS.forEach((set, l) => {
 });
 
 // 3つそろえ: 作ったときの順番で取り、手元が7枚にならずに全部消えること。何も考えずに取ると失敗しやすいこと
-function checkTile(name, set) {
+// goal を渡すと、よく考えて取る人の勝率がその目安に近いことと、途中の盤からヒントで取り切れることも確かめる
+function checkTile(name, set, goal) {
   const { tiles, order } = G.makeTileLevel(set);
   const run = pick => {
     let left = [...tiles], tray = [];
@@ -78,11 +97,34 @@ function checkTile(name, set) {
   const rnd = G.makeRandom(3);
   let lucky = 0;
   for (let i = 0; i < 200; i++) if (run(free => free[Math.floor(rnd() * free.length)])) lucky++;
+  let more = '', fair = true;
+  if (goal) {
+    // 手元の枚数と、いま取れる枚数を見て選ぶ人
+    const think = G.makeRandom(77), count = (list, k) => list.filter(x => (x.kind ?? x) === k).length;
+    const careful = (free, tray) => free.map(t => { const have = count(tray, t.kind), see = count(free, t.kind);
+      return [(have === 2 ? 100 : 0) + (have + see >= 3 ? 50 : 0) + have * 10 + see + think() * 2, t]; }).reduce((a, b) => (b[0] > a[0] ? b : a))[1];
+    let wins = 0;
+    for (let i = 0; i < 200; i++) if (run(careful)) wins++;
+    // その人が途中まで進めた盤で、ヒントの順番を探す。見つかった順番は、必ず取り切れること
+    let found = 0, right = true;
+    for (let i = 0; i < 10; i++) {
+      let left = [...tiles], tray = [];
+      const take = t => { left = left.filter(x => x !== t); tray.push(t); if (count(tray, t.kind) === 3) tray = tray.filter(x => x.kind !== t.kind); };
+      while (left.length > tiles.length * (0.4 + i * 0.05) && tray.length < 4) take(careful(left.filter(t => G.isFree(t, left)), tray));
+      const way = G.solveTile(left, [], tray, 1000);
+      if (!way) continue;
+      found++;
+      for (const t of way) { if (!G.isFree(t, left) || !left.includes(t)) right = false; take(t); if (tray.length >= G.TRAY) right = false; }
+      if (left.length || tray.length) right = false;
+    }
+    fair = Math.abs(wins / 2 - goal) <= 8 && right && found >= 7;
+    more = ` 考える人の勝率${wins / 2}%（目安${goal.toFixed(0)}%） 途中からのヒント${found}/10`;
+  }
   const apart = tiles.every((a, i) => tiles.every((b, j) => i === j || a.z !== b.z || Math.abs(a.x - b.x) >= 2 || Math.abs(a.y - b.y) >= 2));
   const inside = tiles.every(t => t.x >= 0 && t.y >= 0 && t.x <= 12 && t.y <= 14);
-  report(name, ok && apart && inside && tiles.length === set.triples * 3 && (lucky < 190 || set.open === 2), `${tiles.length}枚 最初に取れる${tiles.filter(t => G.isFree(t, tiles)).length}枚 でたらめ操作の勝率${lucky / 2}%`);
+  report(name, ok && fair && apart && inside && tiles.length === set.triples * 3 && (lucky < 190 || set.open === 2), `${tiles.length}枚 最初に取れる${tiles.filter(t => G.isFree(t, tiles)).length}枚 でたらめ操作の勝率${lucky / 2}%${more}`);
 }
-if (want('tile')) G.TILE_SETTINGS.forEach((set, l) => checkTile(`tile ${l + 1}`, set));
+if (want('tile')) G.TILE_SETTINGS.forEach((set, l) => checkTile(`tile ${l + 1}`, set, goalRate(l, 6, 40)));
 
 // 色つなぎ: 答えの線が隣どうしのマスだけを通り、全部のマスをちょうど1回ずつうめること
 function checkLine(name, set) {

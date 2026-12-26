@@ -1,11 +1,13 @@
 // 3つそろえ: 重なった札を取って手元に並べる。同じ絵が3枚そろうと消え、手元が7枚になると失敗
 const TRAY = 7;
+// 並びを決める種。よく考えて取る人が勝てる割合が、面が進むほど100%から40%へ下がるものを選んだ（tests/check.js で確かめる）
+const TILE_SEEDS = [900, 913, 926, 939, 952, 965, 979, 999, 1014, 1019, 1037, 1050, 1061, 1070, 1093, 1105, 1109, 1126, 1140, 1148];
 const TILE_SETTINGS = Array.from({ length: 20 }, (_, i) => ({
   triples: 4 + i,          // そろえる組の数（札の数はこの3倍）
   kinds: Math.min(12, 4 + Math.floor(i / 2)), // 絵の種類
   layers: Math.min(5, 2 + Math.floor(i / 4)), // 重なりの深さ
   open: i < 5 ? 2 : 3,                        // 同時に集めかけにする組の数。多いほど難しい
-  seed: 900 + i * 13,
+  seed: TILE_SEEDS[i],
 }));
 const TILE_W = 14, TILE_H = 16; // 盤の広さ。札1枚は 2×2 で、1ずつずらして重ねられる
 
@@ -60,6 +62,36 @@ function makeTileLevel(set) {
   return { tiles, order };
 }
 
+// 今の盤から全部取り切れる順番を探し、札の並びで返す。見つからなければ null
+// 1枚ずつ試し、行き詰まったら1つ前へ戻って別の札を試す（深さ優先探索）。画面が止まらないよう、ms で打ち切る
+function solveTile(left, aside, tray, ms = 150) {
+  const stopAt = performance.now() + ms, seen = new Set(), path = [], gone = new Set();
+  const above = new Map(left.map(t => [t, left.filter(o => covers(o, t))]));
+  const all = [...aside, ...left], held = {};
+  tray.forEach(t => { held[t.kind] = (held[t.kind] || 0) + 1; });
+  let size = tray.length;
+  function search() {
+    if (path.length === all.length) return true;
+    const key = all.map(t => (gone.has(t) ? 1 : 0)).join('');
+    if (seen.has(key) || performance.now() > stopAt) return false; // 残り方が同じなら、手元も同じなので調べ直さない
+    seen.add(key);
+    const free = all.filter(t => !gone.has(t) && (above.get(t) || []).every(o => gone.has(o)));
+    // すぐ3枚そろう絵から試すと、早く見つかる
+    const need = t => { const have = held[t.kind] || 0; return free.filter(o => o.kind === t.kind).length + have >= 3 ? 3 - have : 9 - have; };
+    for (const { t } of free.map(t => ({ t, n: need(t) })).sort((a, b) => a.n - b.n)) {
+      const had = held[t.kind] || 0, before = size;
+      if (had < 2 && size + 1 >= TRAY) continue;
+      held[t.kind] = had === 2 ? 0 : had + 1; size += had === 2 ? -2 : 1;
+      gone.add(t); path.push(t);
+      if (search()) return true;
+      gone.delete(t); path.pop();
+      held[t.kind] = had; size = before;
+    }
+    return false;
+  }
+  return search() ? path : null;
+}
+
 // 札の絵。40×40の中に描く
 const berry = (x, y, r, c, e) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${e}" stroke-width="1.6"/><circle cx="${x - r * .35}" cy="${y - r * .35}" r="${r * .24}" fill="#fff" opacity=".85"/>`;
 const TILE_ART = [
@@ -91,6 +123,7 @@ GAMES.push({
     const { tiles, order } = makeTileLevel(set);
     let left = [...tiles], tray = [], aside = [], over = false, timer = 0, helps = 0, undos = 3, canSet = true;
     let last = null; // 直前に取った札。そろって消えた後は戻せない
+    let way = order.map(id => tiles[id]); // ヒントで示す、取り切れる順番。違う札を取ったら、次のヒントで探し直す
     stage.className = 'tiles';
     stage.innerHTML = '<div class="pile"></div><div class="aside"></div><div class="tray" role="group" aria-label="手元の札"></div><div class="tools"><button type="button" class="tool" data-t="undo"></button><button type="button" class="tool" data-t="aside"></button></div>';
     const [pile, asideBox, trayBox, tools] = stage.children;
@@ -98,6 +131,7 @@ GAMES.push({
     // 札のない上下を切り取り、手元の枠までの距離を縮める
     const top = Math.min(...tiles.map(t => t.y)), rows = Math.max(...tiles.map(t => t.y)) + 2 - top;
     pile.style.aspectRatio = `${TILE_W} / ${rows + 0.6}`;
+    stage.style.setProperty('--shape', TILE_W / (rows + 0.6));
 
     function render(hint) {
       pile.innerHTML = left.map(t => {
@@ -110,6 +144,7 @@ GAMES.push({
       tools.children[0].disabled = !last || !undos || over;
       tools.children[1].innerHTML = ICON.aside + `<small>3枚よける</small><em>${canSet ? 1 : 0}</em>`;
       tools.children[1].disabled = !canSet || tray.length < 3 || over;
+      for (const b of tools.children) b.classList.remove('hint');
       api.status(`残り${left.length + aside.length}枚。手元は${TRAY}枚になると失敗です。`);
     }
 
@@ -117,10 +152,12 @@ GAMES.push({
       if (over || !tile) return;
       const from = aside.includes(tile) ? 'aside' : 'left';
       if (from === 'aside') aside = aside.filter(t => t !== tile); else left = left.filter(t => t !== tile);
+      const before = way;
+      way = way?.[0] === tile ? way.slice(1) : null;
       // 同じ絵の隣に入れると、そろい具合が見やすい
       const at = tray.findLastIndex(t => t.kind === tile.kind);
       tray.splice(at < 0 ? tray.length : at + 1, 0, tile);
-      last = { tile, from };
+      last = { tile, from, way: before };
       if (tray.filter(t => t.kind === tile.kind).length === 3) { tray = tray.filter(t => t.kind !== tile.kind); last = null; sound('good'); }
       else sound('tap');
       if (!left.length && !aside.length && !tray.length) {
@@ -133,31 +170,33 @@ GAMES.push({
       render();
     }
     const byId = b => b && [...left, ...aside].find(t => t.id === Number(b.dataset.id));
-    pile.onclick = e => take(byId(e.target.closest('button')));
-    asideBox.onclick = pile.onclick;
+    pile.onclick = asideBox.onclick = e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const at = btn.getBoundingClientRect();
+      take(byId(btn));
+      focusNear(stage, at);
+    };
     tools.children[0].onclick = () => {
       if (!last || !undos) return;
       tray = tray.filter(t => t !== last.tile);
       if (last.from === 'aside') aside.push(last.tile); else left.push(last.tile);
-      last = null; undos--; helps++;
+      way = last.way; last = null; undos--; helps++;
       render();
     };
     tools.children[1].onclick = () => {
       if (!canSet || tray.length < 3) return;
-      aside = tray.splice(0, 3); canSet = false; last = null; helps++;
+      aside = tray.splice(0, 3); canSet = false; last = way = null; helps++;
       render();
     };
-    // ヒント: 手元の札とそろうものを優先し、なければ「必ず解ける順番」で次に来る札を光らせる
+    // ヒント: 取り切れる順番の、次の札を光らせる。順番がないときは星を減らさず、立て直す道具を光らせる
     api.onHint(() => {
       if (over) return;
-      const free = [...aside, ...left.filter(t => isFree(t, left))];
-      const count = k => tray.filter(t => t.kind === k).length;
-      const taken = order.filter(id => ![...left, ...aside].some(t => t.id === id));
-      const onPath = taken.every((id, i) => order[i] === id);
-      const next = onPath ? tiles[order[taken.length]]
-        : free.sort((a, b) => count(b.kind) - count(a.kind) || free.filter(t => t.kind === b.kind).length - free.filter(t => t.kind === a.kind).length)[0];
-      helps++;
-      render(next.id);
+      way = way || solveTile(left, aside, tray);
+      if (way) { helps++; render(way[0].id); return; }
+      const can = [...tools.children].filter(b => !b.disabled && b.dataset.t);
+      can.forEach(b => b.classList.add('hint'));
+      api.status('ここから取り切れる順番が見つかりません。' + (can.length ? can.map(b => `「${b.querySelector('small').textContent}」`).join('か') + 'を使いましょう。' : '「やり直す」を押しましょう。'));
     });
     render();
     return () => clearTimeout(timer);

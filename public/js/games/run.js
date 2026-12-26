@@ -7,8 +7,12 @@ function applyGate(count, op) {
   return Math.floor(count / n); // ÷
 }
 
-function makeRunLevel(level) {
-  const random = makeRandom(500 + level * 7);
+// 並びを決める種。青いゲートを選び、敵をよけるだけの人が勝てる割合が、面が進むほど下がるものを選んだ（tests/check.js で確かめる）
+const RUN_SEEDS = [500, 507, 514, 521, 528, 540, 553, 616, 608, 583, 643, 580, 598, 600, 611, 735, 619, 737, 668, 857];
+
+// 1段は、左右のゲート { gates: [左, 右], sway } か、左右の敵の数 { enemies: [左, 右] }
+function makeRunLevel(level, seed = RUN_SEEDS[level]) {
+  const random = makeRandom(seed);
   const int = (a, b) => a + Math.floor(random() * (b - a + 1));
   const start = int(3, 6);
   let best = start; // 毎回得な方を選んだときの人数
@@ -17,8 +21,11 @@ function makeRunLevel(level) {
   for (let i = 0; i < total; i++) {
     let row;
     if (i % 3 === 2) {
-      // 敵の群れ。片側だけにいるので、よければ避けられる
-      row = { enemy: Math.max(2, Math.floor(best * (0.3 + random() * 0.3))), side: random() < 0.5 ? -1 : 1 };
+      // 敵の群れ。初めは片側だけなので、よければ減らない。11面からは両側にもいて、少ない方を選ぶ
+      const many = Math.max(2, Math.floor(best * (0.3 + random() * 0.3)));
+      const few = level >= 10 && random() < 0.6 ? Math.floor(best * (0.08 + random() * 0.12)) : 0;
+      row = { enemies: random() < 0.5 ? [many, few] : [few, many] };
+      best -= few;
     } else {
       let good, bad;
       if (i % 3 === 0 || best > 250) {
@@ -30,6 +37,7 @@ function makeRunLevel(level) {
         bad = random() < 0.5 ? '÷2' : '-' + int(2, 6 + level * 2);
       }
       row = { gates: random() < 0.5 ? [good, bad] : [bad, good] };
+      if (level >= 12 && random() < 0.6) row.sway = random() * 6; // 13面からは、ゲートの境目が左右に動くことがある
       best = Math.max(applyGate(best, row.gates[0]), applyGate(best, row.gates[1]));
     }
     rows.push(row);
@@ -49,6 +57,8 @@ GAMES.push({
     canvas.width = W; canvas.height = H; canvas.tabIndex = 0;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', '道を走る仲間たち。左右キーかドラッグで動く');
+    stage.className = 'fit';
+    stage.style.setProperty('--shape', W / H);
     stage.append(canvas);
     const ctx = canvas.getContext('2d');
     const img = { hero: spriteImage('hero'), enemy: spriteImage('enemy'), boss: spriteImage('boss') };
@@ -56,7 +66,7 @@ GAMES.push({
     // z は主人公からの距離。並べた順に奥へ置く
     const rows = data.rows.map((r, i) => ({ ...r, z: 14 + i * GAP }));
     const bossZ = 14 + rows.length * GAP;
-    api.status('ドラッグか左右キーで動きます。触ると走り出します。');
+    api.status('ドラッグか左右キーで動きます。触ると走り出します。' + (level === 10 ? '両側に敵がいたら、少ない方へ。' : level === 12 ? '境目が動くゲートもあります。' : ''));
 
     // 遠いものほど小さく、地平線の近くに描く（遠近法）
     function project(px, z) {
@@ -125,21 +135,28 @@ GAMES.push({
       }
     }
 
+    // 左右のゲートの境目。動くゲートは、近づくにつれて左右に揺れる
+    const middle = (r, z) => r.sway === undefined ? 0 : Math.sin(r.sway + z * 0.18) * 0.35;
+
     function drawRow(r, z) {
-      if (r.enemy) {
-        const p = crowd(img.enemy, r.enemy, r.side * 0.5, z, 44);
-        text(r.enemy, p.x, p.y - 95 * p.k, Math.max(17, 44 * p.k));
+      if (r.enemies) {
+        r.enemies.forEach((n, i) => {
+          if (!n) return;
+          const p = crowd(img.enemy, n, i ? 0.5 : -0.5, z, 44);
+          text(n, p.x, p.y - 95 * p.k, Math.max(17, 44 * p.k));
+        });
         return;
       }
+      const mid = middle(r, z);
       r.gates.forEach((op, i) => {
-        const a = project(i ? 0.03 : -1, z), b2 = project(i ? 1 : -0.03, z);
+        const a = project(i ? mid + 0.03 : -1, z), b2 = project(i ? 1 : mid - 0.03, z);
         const h = 150 * a.k;
         const good = /[+×]/.test(op), glass = ctx.createLinearGradient(0, a.y - h, 0, a.y);
         glass.addColorStop(0, good ? '#2f9bffee' : '#ff4a42ee'); glass.addColorStop(1, good ? '#7cc8ff88' : '#ff9a9088');
         ctx.fillStyle = glass; ctx.fillRect(a.x, a.y - h, b2.x - a.x, h);
         ctx.fillStyle = good ? '#1567c4' : '#b81f1a'; // 左右の柱と上の梁
         const post = 9 * a.k; ctx.fillRect(a.x, a.y - h, post, h); ctx.fillRect(b2.x - post, a.y - h, post, h); ctx.fillRect(a.x, a.y - h - post, b2.x - a.x, post * 1.6);
-        text(op, (a.x + b2.x) / 2, a.y - h / 2, Math.max(17, 60 * a.k));
+        text(op, (a.x + b2.x) / 2, a.y - h / 2, Math.max(17, Math.min(60 * a.k, (b2.x - a.x) / op.length * 1.35))); // せまいゲートでもはみ出さない大きさ
       });
     }
 
@@ -151,11 +168,12 @@ GAMES.push({
         distance += data.speed * dt;
         for (const r of rows) {
           if (r.z > before && r.z <= distance) {
+            const side = x < (r.gates ? middle(r, 0) : 0) ? 0 : 1;
             if (r.gates) {
-              const next = applyGate(count, r.gates[x < 0 ? 0 : 1]);
+              const next = applyGate(count, r.gates[side]);
               sound(next > count ? 'good' : 'bad');
               count = next;
-            } else if ((x < 0 ? -1 : 1) === r.side) { count = Math.max(0, count - r.enemy); sound('hit'); }
+            } else if (r.enemies[side]) { count = Math.max(0, count - r.enemies[side]); sound('hit'); }
             if (count === 0) { finished = true; api.lose('仲間がいなくなりました。'); }
           }
         }

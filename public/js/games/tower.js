@@ -77,6 +77,7 @@ GAMES.push({
     stage.className = 'tower';
     const town = document.createElement('div');
     town.className = 'town';
+    town.style.setProperty('--n', Math.max(...towers.map(t => t.length))); // 一番高い塔が画面に収まるよう、CSSで1階の高さを決める
     stage.append(town);
 
     const label = f => f.op ? `<span class="op ${f.op[0] === '÷' ? 'bad' : ''}">${f.op}</span>`
@@ -93,20 +94,41 @@ GAMES.push({
         }).join('') + '</div>').join('');
     }
 
+    // 負け。勝てなかった階を赤く揺らして見せてから、結果を出す
+    function fail(text, floors) {
+      busy = true;
+      sound('bump');
+      floors.forEach(b => b.classList.add('lost'));
+      timer = setTimeout(() => api.lose(text), 900);
+    }
+    // 主人公が相手の階へ跳び、はね返される
+    function bounce(btn) {
+      const hero = town.querySelector('.me svg'), a = hero.getBoundingClientRect(), b = btn.getBoundingClientRect();
+      if (calm()) return;
+      hero.animate([{ transform: 'none' }, { transform: `translate(${b.x + b.width / 2 - a.x - a.width / 2}px,${b.bottom - a.bottom}px)`, offset: 0.4 }, { transform: 'none' }], { duration: 500, easing: 'ease-out' });
+    }
+
     town.onclick = e => {
       const btn = e.target.closest('button');
       if (!btn || busy) return;
-      const f = towers[btn.dataset.t][btn.dataset.i];
+      const f = towers[btn.dataset.t][btn.dataset.i], at = btn.getBoundingClientRect();
       const next = enterFloor(power, f);
       if (next === 0) {
-        busy = true;
-        api.lose(f.op ? '強さが0になりました。' : `強さ${power}では、${f.n}の敵に勝てません。`);
+        bounce(btn);
+        fail(f.op ? '強さが0になりました。' : `強さ${power}では、${f.boss ? 'ボス' : '敵'}の${f.n}に勝てません。`, [btn]);
         return;
       }
       sound(f.op ? (f.op[0] === '×' ? 'good' : 'bad') : 'hit');
       power = next; f.done = true; here = f;
       if (towers[now].every(g => g.done)) now++;
       render();
+      focusNear(town, at);
+      const left = (towers[now] || []).filter(g => !g.done);
+      // 勝てる階が1つも残っていなければ、そこで終わりにする。黙っていると、いつまでも考え続けてしまう
+      if (left.length && left.every(g => enterFloor(power, g) === 0)) {
+        const weak = Math.min(...left.filter(g => g.n).map(g => g.n));
+        fail(weak < Infinity ? `強さ${power}では、${left[0].boss ? 'ボス' : '残りの一番弱い敵'}の${weak}に勝てません。` : 'この先へ進むと、強さが0になります。', town.querySelectorAll('button:not(:disabled)'));
+      }
       if (now === towers.length) { busy = true; timer = setTimeout(() => api.win(`強さ${power}で塔を制覇しました。最高は${best}です。`, Math.max(1, (power >= best ? 3 : power >= best * 0.985 ? 2 : 1) - (hinted ? 1 : 0))), 450); }
     };
 

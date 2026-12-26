@@ -5,7 +5,7 @@
 <!-- ここに書いていない場所の部品は読み込まない、という安全設定 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="スマホ広告でよく見る遊びを、広告なしで本当に遊べるミニゲーム集。ピン抜き、数字の塔、ゲートラン、色水ソート、駐車場、3つそろえの7本、全160面。毎日変わる「今日の1面」つき。">
+<meta name="description" content="スマホ広告でよく見る遊びを、広告なしで本当に遊べるミニゲーム集。ピン抜き、数字の塔、ゲートラン、色水ソート、駐車場、3つそろえ、色つなぎの7本、全160面。毎日変わる「今日の1面」つき。">
 <meta name="theme-color" content="#49b4f0">
 <!-- LINEなどで送ったときの紹介。URLは tools/set-url.mjs で書き込む -->
 <meta property="og:type" content="website">
@@ -18,7 +18,6 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
 <title>あの広告のゲーム</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;900&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -27,7 +26,8 @@
   <div class="hud"><span id="total"></span><button class="round mute" type="button"></button></div>
   <h1 id="logo" aria-label="あの広告のゲーム"><span aria-hidden="true">あの広告の</span><b aria-hidden="true"><i>ゲ</i><i>ー</i><i>ム</i></b></h1>
   <a id="daily" href="#daily"></a>
-  <nav id="tiles" aria-label="ゲーム一覧"></nav>
+  <p id="unsaved" hidden>このブラウザには記録を残せません。閉じると、星と連続記録は消えます。</p>
+  <nav id="tiles" aria-label="ゲーム一覧"><p>読み込んでいます。長く変わらないときは、電波を確かめて、ページを読み込み直してください。</p></nav>
   <details id="about">
     <summary>記録の扱いと、このアプリについて</summary>
     <p>クリアした面、星の数、今日の1面をクリアした日、音の設定を、このブラウザの中だけに保存します。作った人にも、ほかの人にも送られません。ブラウザのサイトデータを消すと、記録も消えます。</p>
@@ -74,7 +74,7 @@
 <!-- 結果 -->
 <div id="result" hidden>
   <div id="confetti" aria-hidden="true"></div>
-  <div class="panel" role="dialog" aria-labelledby="rtitle">
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="rtitle">
     <h3 id="rtitle"></h3>
     <div id="rstars"></div>
     <p id="rtext"></p>
@@ -85,18 +85,18 @@
   </div>
 </div>
 
-<!-- 読み込み順: 共通部品 → 各ゲーム → 画面の切り替え -->
-<script src="contact.js"></script>
-<script src="js/scenes.js"></script>
-<script src="js/common.js"></script>
-<script src="js/games/pin.js"></script>
-<script src="js/games/tower.js"></script>
-<script src="js/games/run.js"></script>
-<script src="js/games/water.js"></script>
-<script src="js/games/park.js"></script>
-<script src="js/games/tile.js"></script>
-<script src="js/games/line.js"></script>
-<script src="js/main.js"></script>
-<script src="pwa.js"></script>
+<!-- 動かす順: 共通部品 → 各ゲーム → 画面の切り替え。defer を付けると、この順番のまま、まとめて同時に読み込める -->
+<script defer src="contact.js"></script>
+<script defer src="js/scenes.js"></script>
+<script defer src="js/common.js"></script>
+<script defer src="js/games/pin.js"></script>
+<script defer src="js/games/tower.js"></script>
+<script defer src="js/games/run.js"></script>
+<script defer src="js/games/water.js"></script>
+<script defer src="js/games/park.js"></script>
+<script defer src="js/games/tile.js"></script>
+<script defer src="js/games/line.js"></script>
+<script defer src="js/main.js"></script>
+<script defer src="pwa.js"></script>
 </body>
 </html>

@@ -84,6 +84,7 @@ GAMES.push({
     const lot = document.createElement('div');
     lot.className = 'lot';
     lot.style.aspectRatio = `${w}/${h}`;
+    stage.style.setProperty('--shape', w / h);
     lot.style.backgroundSize = `${100 / w}% ${100 / h}%`;
     stage.append(lot);
     const names = ['上', '右', '下', '左'];

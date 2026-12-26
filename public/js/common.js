@@ -20,11 +20,24 @@ const SPRITES = {
 };
 SPRITES.boss = SPRITES.enemy.replace('</svg>', '<path d="M18 15 15 0l9 6 6-6 6 6 9-6-3 15z" fill="#ffcf2e" stroke="#8a5200" stroke-width="2"/></svg>');
 
+SPRITES.hurt = SPRITES.hero.replace('#2f8ff0', '#f0483c').replace('#8cc6ff', '#ffb9b0'); // 溶岩などに触れたときの、赤い主人公
+
 // SVGをcanvasで描ける画像に変える
 function spriteImage(name) {
   const img = new Image();
   img.src = 'data:image/svg+xml,' + encodeURIComponent(SPRITES[name]);
   return img;
+}
+
+// 端末で「動きを減らす」を選んでいるか
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+// 押したボタンが消えた後、一番近い押せるボタンを選んだ状態にする。キーボードで遊ぶ人が、押すたびに画面の先頭へ戻されないように
+// at は、消える前のボタンの場所（getBoundingClientRect）
+function focusNear(box, at) {
+  const far = b => { const r = b.getBoundingClientRect(); return Math.hypot(r.x - at.x, r.y - at.y); };
+  const list = [...box.querySelectorAll('button:not(:disabled)')].map(b => ({ b, d: far(b) })).sort((p, q) => p.d - q.d);
+  list[0]?.b.focus({ preventScroll: true });
 }
 
 // 毎フレーム draw(経過秒) を呼ぶ。戻り値を呼ぶと止まる

@@ -275,7 +275,11 @@ const PIN_LEVELS = [
 #....HH.####
 ############`];
 
+// 星3つに必要な、届いた金貨の枚数。面ごとに一番よく届く順番の9割ほど（tests/check.js で届くことを確かめる）
+const PIN_STARS = [115, 110, 115, 145, 65, 115, 85, 130, 105, 65, 85, 215, 110, 64, 120, 215, 145, 75, 48, 85];
+
 const CELL = 4; // 地図の1文字を 4×4 マスに広げる
+const STEPS = 150; // 1秒に進める回数。画面の速さが違っても、流れる速さは同じになる
 
 class PinSim {
   constructor(map, random = Math.random) {
@@ -293,7 +297,11 @@ class PinSim {
     this.hero = null;
     this.gold = 0;       // まだ残っている金貨
     this.collected = 0;  // 主人公に届いた金貨
-    this.result = null;  // null / 'win' / 'lava' / 'monster' / 'gold'
+    this.lastGold = 0;   // 最後に金貨が届いた回
+    this.pulled = 0;     // 最後にピンを抜いた回
+    this.result = null;  // null / 'win' / 'lava' / 'monster' / 'gold' / 'wait'
+    this.endTurn = 0;    // 勝ち負けが決まった回
+    this.spot = null;    // 主人公に溶岩や敵が触れた場所
     this.build();
     this.need = Math.floor(this.gold * 0.5);
   }
@@ -325,7 +333,22 @@ class PinSim {
   pull(pin) {
     const id = PIN + this.pins.indexOf(pin);
     pin.out = true;
+    this.pulled = this.turn;
     this.cells.forEach((v, i) => { if (v === id) this.cells[i] = EMPTY; });
+  }
+
+  // 勝ち負けは最初の1回で決める。決まった後も流れは止めず、結末を最後まで見せる
+  finish(result, x = 0, y = 0) {
+    if (this.result) return;
+    this.result = result; this.endTurn = this.turn;
+    if (x) this.spot = { x, y };
+  }
+
+  // 結果の札を出してよいか。負けは0.9秒後、勝ちは金貨がほぼ届き終わってから（0.9〜1.8秒後）
+  settled() {
+    if (!this.result) return false;
+    const wait = (this.turn - this.endTurn) / STEPS, still = (this.turn - this.lastGold) / STEPS;
+    return this.result === 'win' ? wait > 1.8 || (wait > 0.9 && still > 0.2) : wait > 0.9;
   }
 
   killMonster() {
@@ -342,10 +365,10 @@ class PinSim {
         if (o === WATER) { c[i] = c[n] = EMPTY; return true; }     // 水と溶岩は打ち消し合う
         if (o === GOLD) { c[n] = EMPTY; this.gold--; }             // 金貨は溶ける
         if (o === MONSTER) { this.killMonster(); }
-        if (o === HERO) { this.result = 'lava'; return true; }
+        if (o === HERO) { this.finish('lava', i % this.w, Math.floor(i / this.w)); return true; }
       }
       if (v === GOLD) {
-        if (o === HERO) { c[i] = EMPTY; this.gold--; this.collected++; return true; }
+        if (o === HERO) { c[i] = EMPTY; this.gold--; this.collected++; this.lastGold = this.turn; return true; }
         if (o === MONSTER) { c[i] = EMPTY; this.gold--; return true; } // 敵が金貨を食べる
       }
     }
@@ -392,7 +415,7 @@ class PinSim {
     if (!m || !m.alive) return;
     const under = [];
     for (let x = 0; x < m.size; x++) under.push((m.y + m.size) * w + m.x + x);
-    if (under.some(i => c[i] === HERO)) { this.result = 'monster'; return; }
+    if (under.some(i => c[i] === HERO)) { this.finish('monster', m.x + m.size / 2, m.y + m.size); return; }
     if (under.some(i => c[i] === WALL || c[i] >= PIN)) return;
     under.forEach((i, x) => {           // 1段下げ、下にあった液体は上へ逃がす
       c[m.y * w + m.x + x] = c[i];
@@ -402,7 +425,6 @@ class PinSim {
   }
 
   step() {
-    if (this.result) return;
     this.turn++;
     this.dropMonster();
     const leftFirst = this.random() < 0.5;
@@ -413,15 +435,16 @@ class PinSim {
         const i = y * this.w + (leftFirst ? k : this.w - 1 - k);
         const v = this.cells[i];
         if (v < WATER || v > GOLD || this.moved[i] === this.turn) continue;
-        if (this.react(i, v)) { if (this.result) return; continue; }
+        if (this.react(i, v)) continue;
         if (this.tryMove(i, i + this.w, v)) continue; // まず真下へ
         const side = this.slope[i % this.w] || (this.random() < 0.5 ? -1 : 1);
         this.tryMove(i, i + this.w + side, v) ||
           this.tryMove(i, i + this.w - side, v) || this.tryMove(i, i + side, v);
       }
     }
-    if (this.collected >= this.need) this.result = 'win';
-    else if (this.collected + this.gold < this.need) this.result = 'gold';
+    if (this.collected >= this.need) this.finish('win');
+    else if (this.collected + this.gold < this.need) this.finish('gold');
+    else if (this.pins.every(p => p.out) && this.turn - this.pulled > 8 * STEPS) this.finish('wait');
   }
 }
 
@@ -439,9 +462,11 @@ GAMES.push({
     canvas.height = sim.h * S;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', '主人公の上に金貨や溶岩がピンで止められた部屋');
+    stage.className = 'fit';
+    stage.style.setProperty('--shape', sim.w / sim.h);
     stage.append(canvas);
     const ctx = canvas.getContext('2d');
-    const img = { hero: spriteImage('hero'), enemy: spriteImage('enemy') };
+    const img = { hero: spriteImage('hero'), hurt: spriteImage('hurt'), enemy: spriteImage('enemy') };
     const hints = [
       'ピンを押すと抜けます。金貨を主人公に届けましょう。',
       '溶岩が主人公に触れると失敗です。抜かなくてよいピンもあります。',
@@ -481,7 +506,7 @@ GAMES.push({
       if (y < sim.rows.length - 1 && !wall(x, y + 1)) b.fillRect(X, Y + block - 5, block, 5);
     }));
 
-    let sincePull = 0, finished = false;
+    let finished = false;
 
     // ピンの上に本物のボタンを重ねる。押しやすく、キーボードでも遊べる
     for (const p of sim.pins) {
@@ -497,7 +522,11 @@ GAMES.push({
       btn.style.top = (y - pad) / sim.rows.length * 100 + '%';
       btn.style.width = (w + pad * 2) / 12 * 100 + '%';
       btn.style.height = (h + pad * 2) / sim.rows.length * 100 + '%';
-      btn.onclick = () => { if (finished) return; sim.pull(p); sound('pin'); sincePull = 0; btn.remove(); };
+      btn.onclick = () => {
+        if (sim.result) return;
+        const at = btn.getBoundingClientRect();
+        sim.pull(p); sound('pin'); btn.remove(); focusNear(stage, at);
+      };
       stage.append(btn);
     }
 
@@ -542,9 +571,18 @@ GAMES.push({
         }
         if (type === GOLD) { ctx.strokeStyle = '#a86d00'; ctx.lineWidth = 1.5; ctx.stroke(); }
       }
-      ctx.drawImage(img.hero, sim.hero.x * S, sim.hero.y * S, 80, 80);
+      // 負けたら主人公を赤く点滅させ、触れた場所に輪を出す
+      const past = sim.result && sim.result !== 'win' ? (sim.turn - sim.endTurn) / STEPS : 0;
+      const hurt = sim.spot && (calm() || past * 8 % 2 < 1);
+      ctx.drawImage(hurt ? img.hurt : img.hero, sim.hero.x * S, sim.hero.y * S, 80, 80);
       if (sim.monster && sim.monster.alive) ctx.drawImage(img.enemy, sim.monster.x * S, sim.monster.y * S, 80, 80);
       for (const p of sim.pins) drawPin(p, dt);
+      if (!sim.spot) return;
+      const grow = calm() ? 1 : Math.min(1, past / 0.15);
+      for (const [color, width] of [['#8e160f', 9], ['#fff', 5]]) {
+        ctx.strokeStyle = color; ctx.lineWidth = width;
+        ctx.beginPath(); ctx.arc(sim.spot.x * S, sim.spot.y * S, 12 + 22 * grow, 0, 7); ctx.stroke();
+      }
     }
 
     const messages = {
@@ -553,16 +591,14 @@ GAMES.push({
     };
     let budget = 0;
     const stop = loop(dt => {
-      budget += dt * 150; // 画面の速さに関係なく、1秒に150回進める
+      budget += dt * STEPS;
       while (budget >= 1) { sim.step(); budget--; }
-      sincePull += dt;
-      let end = sim.result;
-      if (!end && sim.pins.every(p => p.out) && sincePull > 8) end = 'wait';
       draw(dt);
-      if (end && !finished) {
-        finished = true;
-        if (end === 'win') api.win('金貨が届きました。', Math.max(1, 3 - api.fails)); else api.lose(messages[end]);
-      }
+      if (finished || !sim.settled()) return;
+      finished = true;
+      if (sim.result !== 'win') { api.lose(messages[sim.result]); return; }
+      const got = sim.collected, three = PIN_STARS[level], stars = got >= three ? 3 : got >= (sim.need + three) / 2 ? 2 : 1;
+      api.win(`金貨が${got}枚届きました。${stars < 3 ? `${three}枚以上で星3つです。` : ''}`, stars);
     });
     return stop;
   },
