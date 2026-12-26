@@ -279,7 +279,7 @@ const PIN_LEVELS = [
 const PIN_STARS = [115, 110, 115, 145, 65, 115, 85, 130, 105, 65, 85, 215, 110, 64, 120, 215, 145, 75, 48, 85];
 
 const CELL = 4; // 地図の1文字を 4×4 マスに広げる
-const STEPS = 150; // 1秒に進める回数。画面の速さが違っても、流れる速さは同じになる
+const STEPS = 80; // 1秒に進める回数。画面の速さが違っても、流れる速さは同じになる。これより速いと、流れる所が見えない
 
 class PinSim {
   constructor(map, random = Math.random) {
@@ -302,6 +302,7 @@ class PinSim {
     this.result = null;  // null / 'win' / 'lava' / 'monster' / 'gold' / 'wait'
     this.endTurn = 0;    // 勝ち負けが決まった回
     this.spot = null;    // 主人公に溶岩や敵が触れた場所
+    this.events = [];    // 起きたこと [種類, x, y]。描く側が、音と粒を出すのに使う
     this.build();
     this.need = Math.floor(this.gold * 0.5);
   }
@@ -356,20 +357,22 @@ class PinSim {
     this.cells.forEach((v, i) => { if (v === MONSTER) this.cells[i] = EMPTY; });
   }
 
+  note(kind, i) { if (this.events.length < 60) this.events.push([kind, i % this.w, Math.floor(i / this.w)]); }
+
   // 隣のマスとの反応。自分のマスが消えたら true
   react(i, v) {
     const c = this.cells;
     for (const n of [i + this.w, i - 1, i + 1, i - this.w]) {
       const o = c[n];
       if (v === LAVA) {
-        if (o === WATER) { c[i] = c[n] = EMPTY; return true; }     // 水と溶岩は打ち消し合う
-        if (o === GOLD) { c[n] = EMPTY; this.gold--; }             // 金貨は溶ける
-        if (o === MONSTER) { this.killMonster(); }
+        if (o === WATER) { c[i] = c[n] = EMPTY; this.note('steam', i); return true; } // 水と溶岩は打ち消し合う
+        if (o === GOLD) { c[n] = EMPTY; this.gold--; this.note('melt', n); }             // 金貨は溶ける
+        if (o === MONSTER) { this.killMonster(); this.note('burn', n); }
         if (o === HERO) { this.finish('lava', i % this.w, Math.floor(i / this.w)); return true; }
       }
       if (v === GOLD) {
-        if (o === HERO) { c[i] = EMPTY; this.gold--; this.collected++; this.lastGold = this.turn; return true; }
-        if (o === MONSTER) { c[i] = EMPTY; this.gold--; return true; } // 敵が金貨を食べる
+        if (o === HERO) { c[i] = EMPTY; this.gold--; this.collected++; this.lastGold = this.turn; this.note('coin', i); return true; }
+        if (o === MONSTER) { c[i] = EMPTY; this.gold--; this.note('eat', i); return true; } // 敵が金貨を食べる
       }
     }
     return false;
@@ -456,35 +459,39 @@ GAMES.push({
   start(stage, level, api) {
     const sim = new PinSim(PIN_LEVELS[level]);
     const S = 10; // 1マスを何ピクセルで描くか
-    const block = CELL * S;
+    const block = CELL * S, W = sim.w * S, H = sim.h * S;
     const canvas = document.createElement('canvas');
-    canvas.width = sim.w * S;
-    canvas.height = sim.h * S;
+    const sharp = Math.min(2, Math.max(1, (devicePixelRatio || 1) * .75)); // 画面の細かさに合わせて、くっきり描く
+    canvas.width = W * sharp;
+    canvas.height = H * sharp;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', '主人公の上に金貨や溶岩がピンで止められた部屋');
     stage.className = 'fit';
     stage.style.setProperty('--shape', sim.w / sim.h);
     stage.append(canvas);
     const ctx = canvas.getContext('2d');
-    const img = { hero: spriteImage('hero'), hurt: spriteImage('hurt'), enemy: spriteImage('enemy') };
+    const img = { hero: spriteImage('hero'), hurt: spriteImage('hurt'), happy: spriteImage('happy'), enemy: spriteImage('enemy') };
+    const three = PIN_STARS[level];
     const hints = [
-      'ピンを押すと抜けます。金貨を主人公に届けましょう。',
+      'ピンを押すと抜けます。金貨を主人公に届けます。',
       '溶岩が主人公に触れると失敗です。抜かなくてよいピンもあります。',
       '水と溶岩は打ち消し合います。金貨は溶岩に触れると溶けます。',
-      '溶岩を逃がす場所を探しましょう。',
+      '溶岩を逃がす場所があります。',
       '敵は金貨を食べます。溶岩で倒せます。',
       '敵が主人公の上に落ちると失敗です。',
-      '倒す、消す、届ける。順番が大事です。',
-      '水は二つの部屋を通ります。'];
-    api.status(hints[level] || '先に全部のピンを見て、金貨の通り道から考えましょう。');
+      '倒す、消す、届けるの順番です。',
+      '水は2つの部屋を通ります。'];
+    const count = () => api.meter(['金貨', sim.collected, `/ ${sim.need}枚で勝ち`], [`${three}枚`], Math.min(1, sim.collected / three));
+    if (hints[level]) api.status(hints[level]); else count();
 
     // 壁は動かないので、最初に1度だけ描いて使い回す
     const back = document.createElement('canvas');
     back.width = canvas.width; back.height = canvas.height;
     const b = back.getContext('2d');
+    b.scale(sharp, sharp);
     // 奥の壁は、上が暗く下がたいまつで明るい
-    const deep = b.createLinearGradient(0, 0, 0, back.height); deep.addColorStop(0, '#1f1a2e'); deep.addColorStop(1, '#43344f');
-    b.fillStyle = deep; b.fillRect(0, 0, back.width, back.height);
+    const deep = b.createLinearGradient(0, 0, 0, H); deep.addColorStop(0, '#1f1a2e'); deep.addColorStop(1, '#43344f');
+    b.fillStyle = deep; b.fillRect(0, 0, W, H);
     const wall = (x, y) => (sim.rows[y] || '')[x] === '#';
     sim.rows.forEach((line, y) => [...line].forEach((ch, x) => {
       if (ch !== '#') return;
@@ -525,17 +532,20 @@ GAMES.push({
       btn.onclick = () => {
         if (sim.result) return;
         const at = btn.getBoundingClientRect();
-        sim.pull(p); sound('pin'); btn.remove(); focusNear(stage, at);
+        sim.pull(p); sound('pin'); api.moved(); btn.remove(); focusNear(stage, at);
+        count();
+        jolt(canvas, p.vertical ? 0 : 3, p.vertical ? -3 : 0, 160); // 抜いた向きへ、盤がわずかに引かれる
       };
       stage.append(btn);
     }
 
+    // ピンは、いったん奥へ押し込まれてから、勢いよく抜ける
     function drawPin(p, dt) {
-      if (p.out) p.slide += dt * 5;
+      if (p.out) p.slide += dt / .26;
       if (p.slide > 1) return;
+      const t = p.slide, d = t < .25 ? -7 * t / .25 : -7 + 190 * ((t - .25) / .75) ** 2;
       ctx.save();
-      ctx.globalAlpha = 1 - p.slide;
-      const d = p.slide * 120;
+      ctx.globalAlpha = Math.min(1, (1 - t) * 3);
       let x1, y1, x2, y2, rx, ry;
       if (p.vertical) {
         x1 = x2 = rx = p.x1 * block + 20; y1 = p.y1 * block - 8 - d; y2 = (p.y2 + 1) * block - d; ry = y1 - 13;
@@ -543,61 +553,133 @@ GAMES.push({
         y1 = y2 = ry = p.y1 * block + 10; x1 = p.x1 * block + d; x2 = (p.x2 + 1) * block + 6 + d; rx = x2 + 13;
       }
       ctx.lineCap = 'round';
-      for (const [color, width] of [['#5b3305', 18], ['#f2ab16', 12], ['#ffe89a', 3]]) {
+      for (const [color, width, o] of [['#4a2904', 19, 0], ['#e79a10', 13, 0], ['#ffc93a', 8, -1], ['#fff0b0', 3, -3]]) {
         ctx.strokeStyle = color; ctx.lineWidth = width;
-        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x1 + (p.vertical ? o : 0), y1 + (p.vertical ? 0 : o)); ctx.lineTo(x2 + (p.vertical ? o : 0), y2 + (p.vertical ? 0 : o)); ctx.stroke();
         ctx.beginPath(); ctx.arc(rx, ry, 12, 0, 7); ctx.stroke();
       }
       ctx.restore();
     }
 
-    const colors = { [WATER]: '#36a9f0', [LAVA]: '#f4511e', [GOLD]: '#ffcf2e' };
-    function draw(dt) {
-      ctx.drawImage(back, 0, 0);
-      for (const type of [WATER, LAVA, GOLD]) {
-        ctx.fillStyle = colors[type];
-        ctx.beginPath();
-        for (let i = 0; i < sim.cells.length; i++) {
-          if (sim.cells[i] !== type) continue;
-          const x = i % sim.w * S + 5, y = Math.floor(i / sim.w) * S + 5;
-          const r = type === GOLD ? 5 : 7; // 液体は少し大きく描いて隙間をなくす
-          ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 7);
-        }
-        ctx.fill();
-        if (type !== GOLD) { // 液体の表面だけ明るく塗る
-          ctx.fillStyle = type === WATER ? '#b6e8ff' : '#ffd24a'; ctx.beginPath();
-          for (let i = sim.w; i < sim.cells.length; i++) if (sim.cells[i] === type && sim.cells[i - sim.w] === EMPTY) ctx.rect(i % sim.w * S - 1, Math.floor(i / sim.w) * S - 2, S + 2, 5);
-          ctx.fill();
-        }
-        if (type === GOLD) { ctx.strokeStyle = '#a86d00'; ctx.lineWidth = 1.5; ctx.stroke(); }
+    // 金貨は、面の傾きを変えた3枚の絵を使い分ける。落ちる間に絵が入れ替わって、きらきら光る
+    const coins = ['#ffd84a', '#ffc72b', '#ffe98c'].map((color, k) => {
+      const c = document.createElement('canvas'); c.width = c.height = 14 * sharp;
+      const g = c.getContext('2d'); g.scale(sharp, sharp);
+      g.fillStyle = '#9a5f00'; g.beginPath(); g.arc(7, 7, 6.2, 0, 7); g.fill();
+      g.fillStyle = color; g.beginPath(); g.arc(7, 6.6, 4.9, 0, 7); g.fill();
+      g.strokeStyle = '#e09a10'; g.lineWidth = 1; g.beginPath(); g.arc(7, 6.6, 3, 0, 7); g.stroke();
+      g.fillStyle = '#fffbe0'; g.beginPath(); g.arc(5.2 + k, 4.6, 1.5, 0, 7); g.fill();
+      return c;
+    });
+    let time = 0, squash = 0, chomp = 0, freeze = 0, lastCoin = 0, flash = 0;
+    const bubbles = [];
+    // 溶岩と水。マスのでこぼこが見えないよう、表面の高さは左右の列とならして描き、深さで色を変える
+    const SHADE = { [WATER]: ['#5cc4ff', '#38a6f2', '#2488d8', '#1a6db8'], [LAVA]: ['#ff8a1f', '#f4511e', '#d8371a', '#a82410'] };
+    const STEP = 18; // 色が1段濃くなる深さ
+    function liquid(type) {
+      const { cells, w, h } = sim, pools = [], drops = [], body = [];
+      for (let x = 0; x < w; x++) for (let y = 1; y < h; y++) {
+        if (cells[y * w + x] !== type) continue;
+        const top = y;
+        while (cells[(y + 1) * w + x] === type) y++;
+        if (y === top) drops.push(x, y); else pools.push({ x, top, end: y + 1, open: cells[(top - 1) * w + x] === EMPTY, y: top });
       }
-      // 負けたら主人公を赤く点滅させ、触れた場所に輪を出す
-      const past = sim.result && sim.result !== 'win' ? (sim.turn - sim.endTurn) / STEPS : 0;
-      const hurt = sim.spot && (calm() || past * 8 % 2 < 1);
-      ctx.drawImage(hurt ? img.hurt : img.hero, sim.hero.x * S, sim.hero.y * S, 80, 80);
-      if (sim.monster && sim.monster.alive) ctx.drawImage(img.enemy, sim.monster.x * S, sim.monster.y * S, 80, 80);
+      // 列は左から順に並んでいるので、近い列だけを見ればよい
+      pools.forEach((p, i) => {
+        let sum = p.top, n = 1;
+        for (const step of [-1, 1]) for (let k = i + step, last = p; pools[k] && Math.abs(pools[k].x - p.x) <= 4; k += step) {
+          const q = pools[k];
+          if (Math.abs(q.x - last.x) !== 1 || Math.abs(q.top - last.top) > 3) continue;
+          sum += q.top; n++; last = q;
+        }
+        p.y = Math.min(p.end - 1, sum / n);
+      });
+      for (const p of pools) p.open ||= p.y > p.top; // 天井に触れていた列も、ならして下がったら水面になる
+      const wave = p => (p.open ? Math.sin(p.x * .6 + time * 3) * 1.8 : 0);
+      if (type === LAVA) { ctx.fillStyle = '#ff7a1a2e'; ctx.beginPath(); for (const p of pools) if (p.open) ctx.rect(p.x * S - 3, p.y * S - 14, 16, 16); ctx.fill(); } // 照り返し
+      SHADE[type].forEach((color, k) => {
+        ctx.fillStyle = color; ctx.beginPath();
+        for (const p of pools) { const y = p.y * S + (k ? k * STEP - 6 : 0) + wave(p), end = p.end * S; if (y < end) { ctx.rect(p.x * S - .5, y, S + 1, end - y + .5); if (k === 1) body.push(p); } }
+        ctx.fill();
+      });
+      ctx.fillStyle = SHADE[type][0]; ctx.beginPath();
+      for (let n = 0; n < drops.length; n += 2) { ctx.moveTo(drops[n] * S + 12, drops[n + 1] * S + 5); ctx.arc(drops[n] * S + 5, drops[n + 1] * S + 5, 7, 0, 7); }
+      ctx.fill();
+      ctx.fillStyle = type === WATER ? '#d5f2ff' : '#ffe066'; ctx.beginPath();
+      for (const p of pools) if (p.open) ctx.rect(p.x * S - .5, p.y * S - 2 + wave(p), S + 1, 5);
+      ctx.fill();
+      if (type !== LAVA || !body.length) return;
+      if (bubbles.length < 5 && Math.random() < .06) { const p = body[Math.floor(Math.random() * body.length)]; bubbles.push({ x: p.x * S + 5, y: (p.y + 1 + Math.random() * (p.end - p.y - 1)) * S + 6, t: 0 }); }
+      for (let k = bubbles.length; k--;) {
+        const q = bubbles[k]; q.t += 1 / 70;
+        if (q.t > 1 || cells[Math.floor(q.y / S) * w + Math.floor(q.x / S)] !== LAVA) { bubbles.splice(k, 1); continue; }
+        ctx.globalAlpha = Math.min(1, (1 - q.t) * 3); ctx.strokeStyle = '#ffc24a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y - q.t * 12, 2 + q.t * 4, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+      }
+    }
+
+    // 起きたことを、音と粒にする
+    function react() {
+      if (!sim.events.length) return;
+      const r = canvas.getBoundingClientRect(), k = r.width / W, seen = {};
+      for (const [kind, x, y] of sim.events.splice(0)) {
+        const X = r.x + (x * S + 5) * k, Y = r.y + (y * S + 5) * k, n = seen[kind] = (seen[kind] || 0) + 1;
+        if (kind === 'coin') {
+          squash = 1;
+          if (time - lastCoin > .045) { lastCoin = time; sound('coin', 1 + sim.collected / three * .5); if (Math.random() < .6) burst(X, Y, { n: 2, colors: ['#fff6bf', '#ffe066'], kind: 'star', speed: 120, size: 9, life: .35, fall: 0 }); }
+        } else if (n > 5) continue;
+        else if (kind === 'steam') { if (n === 1) sound('hiss'); smoke(X, Y, 1, '#e9f3f7', { size: 13, life: .7, fall: -120 }); }
+        else if (kind === 'melt') burst(X, Y, { n: 2, colors: ['#ffd24a', '#ff7a1a'], speed: 110, size: 4, life: .35 });
+        else if (kind === 'eat') { chomp = 1; if (n === 1) sound('pop', .7); }
+        else if (kind === 'burn') { sound('hit'); burst(X, Y, { n: 26, colors: ['#e0457f', '#ff96bb', '#ffb13b'], speed: 260, size: 8, life: .6, area: 16 }); smoke(X, Y, 7, '#7d6a78'); jolt(canvas, 4, 3); }
+      }
+      if (seen.coin) count();
+    }
+
+    // 絵を、足もとを基準に縦横へ伸び縮みさせて描く
+    const stand = (image, x, y, wide, tall, up = 0) => ctx.drawImage(image, x + 40 - 40 * wide, y + 80 - 80 * tall - up, 80 * wide, 80 * tall);
+    function draw(dt) {
+      ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
+      ctx.drawImage(back, 0, 0, W, H);
+      liquid(WATER); liquid(LAVA);
+      for (let i = 0; i < sim.cells.length; i++) if (sim.cells[i] === GOLD) ctx.drawImage(coins[(i * 7 + (i >> 4)) % 3], i % sim.w * S - 2, Math.floor(i / sim.w) * S - 2, 14, 14);
+      squash *= Math.exp(-dt * 9); chomp *= Math.exp(-dt * 8); flash *= Math.exp(-dt * 10);
+      const past = sim.result ? (sim.turn - sim.endTurn) / STEPS : 0, still = calm() ? 0 : 1;
+      if (sim.monster && sim.monster.alive) { const b = Math.sin(time * 3) * .02 * still + chomp * .12 * still; stand(img.enemy, sim.monster.x * S, sim.monster.y * S, 1 + b, 1 - b); }
+      // 負けたら主人公を赤く点滅させ、勝ったら跳ねさせる
+      const hurt = sim.spot && (!still || past * 8 % 2 < 1), won = sim.result === 'win';
+      const wide = 1 + (squash * .1 + Math.sin(time * 2.4) * .012) * still;
+      stand(hurt ? img.hurt : won ? img.happy : img.hero, sim.hero.x * S, sim.hero.y * S, wide, 2 - wide, won ? Math.abs(Math.sin(past * 8)) * 16 * still : 0);
       for (const p of sim.pins) drawPin(p, dt);
+      if (flash > .05) { ctx.fillStyle = `rgba(255,70,40,${flash * .35})`; ctx.fillRect(0, 0, W, H); }
       if (!sim.spot) return;
-      const grow = calm() ? 1 : Math.min(1, past / 0.15);
+      const grow = still ? Math.min(1, past / .15) : 1;
       for (const [color, width] of [['#8e160f', 9], ['#fff', 5]]) {
         ctx.strokeStyle = color; ctx.lineWidth = width;
         ctx.beginPath(); ctx.arc(sim.spot.x * S, sim.spot.y * S, 12 + 22 * grow, 0, 7); ctx.stroke();
       }
     }
+    api.guide(() => [...stage.querySelectorAll('.pin')].slice(0, 1));
 
     const messages = {
       lava: '主人公が溶岩に触れました。', monster: '敵が主人公の上に落ちました。',
-      gold: '金貨が足りなくなりました。', wait: '金貨が届きませんでした。',
+      wait: '金貨が届きませんでした。',
     };
     let budget = 0;
     const stop = loop(dt => {
-      budget += dt * STEPS;
-      while (budget >= 1) { sim.step(); budget--; }
+      time += dt;
+      if (freeze > 0) freeze -= dt; // 負けた瞬間だけ、流れを止めて見せる
+      else budget += dt * STEPS;
+      while (budget >= 1) {
+        const before = sim.result;
+        sim.step(); budget--;
+        if (!before && sim.result && sim.result !== 'win') { if (sim.spot && !calm()) { freeze = .14; flash = 1; budget = 0; jolt(canvas, 7, 4, 280); } sound('bump'); }
+      }
+      react();
       draw(dt);
       if (finished || !sim.settled()) return;
       finished = true;
-      if (sim.result !== 'win') { api.lose(messages[sim.result]); return; }
-      const got = sim.collected, three = PIN_STARS[level], stars = got >= three ? 3 : got >= (sim.need + three) / 2 ? 2 : 1;
+      if (sim.result !== 'win') { api.lose(sim.result === 'gold' ? `金貨が足りなくなりました。${sim.need}枚いります。` : messages[sim.result], { show: canvas }); return; }
+      const got = sim.collected, stars = got >= three ? 3 : got >= (sim.need + three) / 2 ? 2 : 1;
       api.win(`金貨が${got}枚届きました。${stars < 3 ? `${three}枚以上で星3つです。` : ''}`, stars);
     });
     return stop;

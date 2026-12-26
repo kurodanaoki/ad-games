@@ -23,9 +23,9 @@
 <body>
 <!-- ホーム画面。ゲームの札は main.js が GAMES から作る -->
 <main id="home">
-  <div class="hud"><span id="total"></span><button class="round mute" type="button"></button></div>
-  <h1 id="logo" aria-label="あの広告のゲーム"><span aria-hidden="true">あの広告の</span><b aria-hidden="true"><i>ゲ</i><i>ー</i><i>ム</i></b></h1>
-  <a id="daily" href="#daily"></a>
+  <div class="hud"><h1 id="logo" aria-label="あの広告のゲーム"><span aria-hidden="true">あの広告の</span><b aria-hidden="true"><i>ゲ</i><i>ー</i><i>ム</i></b></h1><a id="total" href="#trophy"></a><button class="round mute" type="button"></button></div>
+  <a id="resume" hidden></a>
+  <div id="daily"></div>
   <p id="unsaved" hidden>このブラウザには記録を残せません。閉じると、星と連続記録は消えます。</p>
   <nav id="tiles" aria-label="ゲーム一覧"><p>読み込んでいます。長く変わらないときは、電波を確かめて、ページを読み込み直してください。</p></nav>
   <details id="about">
@@ -47,7 +47,10 @@
 </main>
 <main id="trophy" class="sheet-page" hidden>
   <div class="hud"><a class="round" href="#home" aria-label="ゲーム一覧へ" data-icon="back"></a><h1>トロフィー</h1><span id="trophy-count"></span></div>
-  <div id="shelf"></div>
+  <div id="shelf-top" class="plate"></div>
+  <div id="shelf" class="shelf"></div>
+  <h2 class="shelf-name">全面クリアで取れるもの</h2>
+  <div id="shelf-games" class="shelf"></div>
 </main>
 
 <!-- 面を選ぶ地図 -->
@@ -62,26 +65,23 @@
   <div class="hud">
     <a id="back" class="round" aria-label="戻る" data-icon="back"></a>
     <h1 id="name"></h1>
-    <div><button class="round mute" type="button"></button><button id="retry" class="round" type="button" aria-label="やり直す" data-icon="retry"></button></div>
+    <button class="round mute" type="button"></button>
   </div>
   <p id="status" role="status"></p>
-  <div id="wrap">
-    <div id="stage"></div>
-    <div id="foot"><button id="hint" type="button" class="tool"></button></div>
-  </div>
+  <div id="wrap"><div id="stage"></div></div>
+  <!-- 道具。ゲームごとの道具は、やり直すとヒントの間に入る -->
+  <div id="foot"><button id="retry" type="button" class="tool" data-icon="retry"><small>やり直す</small></button><button id="hint" type="button" class="tool" data-icon="hint"><small>ヒント</small></button></div>
 </main>
 
 <!-- 結果 -->
 <div id="result" hidden>
-  <div id="confetti" aria-hidden="true"></div>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="rtitle">
     <h3 id="rtitle"></h3>
     <div id="rstars"></div>
     <p id="rtext"></p>
     <div id="rwon"></div>
     <button id="rmain" type="button" class="big"></button>
-    <button id="rshare" type="button">結果を送る</button>
-    <button id="rsub" type="button">もう一度</button>
+    <div class="subs"><button id="rshare" type="button">結果を送る</button><button id="rsub" type="button">もう一度</button><button id="rhint" type="button">ヒントを見る</button><a id="rlist">面を選ぶ</a></div>
   </div>
 </div>
 

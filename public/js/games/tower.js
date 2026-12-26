@@ -72,8 +72,11 @@ GAMES.push({
     const { start, towers } = makeTowerLevel(level);
     // 一番うまく進んだときの最後の強さ。星の数を決めるのに使う
     const best = towers.reduce((p, t) => Math.max(...allOutcomes(p, t)), start);
-    let hinted = false, power = start, now = 0, busy = false, timer = 0;
+    let hinted = false, power = start, now = 0, busy = false;
     let here = 'start'; // 主人公がいる階
+    const timers = [], history = [];
+    const later = (work, ms) => timers.push(setTimeout(work, ms));
+    let land = null; // 主人公が跳んでいる途中なら、着地したときにすること
     stage.className = 'tower';
     const town = document.createElement('div');
     town.className = 'town';
@@ -82,71 +85,139 @@ GAMES.push({
 
     const label = f => f.op ? `<span class="op ${f.op[0] === '÷' ? 'bad' : ''}">${f.op}</span>`
       : SPRITES[f.boss ? 'boss' : 'enemy'] + `<span>${f.n}</span>`;
-    const me = () => SPRITES.hero + `<span>${power}</span>`;
+    // 強くなるほど、体も大きくなる
+    const me = () => `<div class="hero" style="--grow:${Math.min(1.3, 1 + Math.log2(Math.max(1, power / start)) * .045)}">${SPRITES.hero}</div><span>${power}</span>`;
 
     function render() {
       town.innerHTML = `<div class="col"><div class="floor ${here === 'start' ? 'me' : 'empty'}">${here === 'start' ? me() : ''}</div></div>` +
-        towers.map((floors, t) => `<div class="col ${t === now ? 'now' : ''}">` + floors.map((f, i) => {
-          if (here === f) return `<div class="floor me empty hit">${me()}</div>`;
+        towers.map((floors, t) => `<div class="col ${t === now ? 'now' : t < now ? 'clear' : ''}">` + floors.map((f, i) => {
+          if (here === f) return `<div class="floor me empty">${me()}</div>`;
           if (f.done) return '<div class="floor empty"></div>';
           const name = f.op || (f.boss ? 'ボス ' : '敵 ') + f.n;
           return `<button type="button" class="floor" data-t="${t}" data-i="${i}" aria-label="${name}" ${t === now ? '' : 'disabled'}>${label(f)}</button>`;
         }).join('') + '</div>').join('');
     }
+    const count = () => api.meter(['強さ', power], [`最高の${best}`], (now + (towers[now] ? towers[now].filter(f => f.done).length / towers[now].length : 0)) / towers.length);
+    const left = () => towers[now].filter(f => !f.done);
+    // この状態から、最後のボスまで倒せるか
+    const canWin = (p, floors, t) => towers.slice(t + 1).reduce((q, next) => (q ? Math.max(...allOutcomes(q, next)) : 0), Math.max(...allOutcomes(p, floors))) > 0;
 
-    // 負け。勝てなかった階を赤く揺らして見せてから、結果を出す
-    function fail(text, floors) {
+    // 負け。勝てなかった階を赤く揺らして見せてから、結果を出す。戻るときは、まだ勝てる所まで戻す
+    function fail(text, floors, ready = 900) {
       busy = true;
-      sound('bump');
-      floors.forEach(b => b.classList.add('lost'));
-      timer = setTimeout(() => api.lose(text), 900);
+      later(() => { sound('bump'); jolt(town, 7, 0); floors.forEach(b => b.classList.add('lost')); }, ready - 900);
+      let n = history.length;
+      while (n > 0 && !canWin(history[n - 1].power, history[n - 1].left, history[n - 1].now)) n--;
+      const steps = history.length - n + 1;
+      later(() => api.lose(text, { show: floors[0], steps, back() {
+        const h = history[Math.max(0, n - 1)]; history.length = Math.max(0, n - 1);
+        power = h.power; now = h.now; here = h.here; busy = false;
+        towers.forEach(t => t.forEach(f => { f.done = h.done.has(f); }));
+        render(); count(); bump(town.querySelector('.hero'));
+      } }), ready);
     }
     // 主人公が相手の階へ跳び、はね返される
     function bounce(btn) {
-      const hero = town.querySelector('.me svg'), a = hero.getBoundingClientRect(), b = btn.getBoundingClientRect();
-      if (calm()) return;
-      hero.animate([{ transform: 'none' }, { transform: `translate(${b.x + b.width / 2 - a.x - a.width / 2}px,${b.bottom - a.bottom}px)`, offset: 0.4 }, { transform: 'none' }], { duration: 500, easing: 'ease-out' });
+      const hero = town.querySelector('.me .hero'), a = hero.getBoundingClientRect(), b = btn.getBoundingClientRect();
+      const x = b.x + b.width / 2 - a.x - a.width / 2, y = b.bottom - a.bottom;
+      hero.animate([{ transform: 'none', easing: 'ease-out' }, { transform: `translate(${x * .5}px,${y * .5 - 40}px) scale(1.1)`, offset: .2, easing: 'ease-in' }, { transform: `translate(${x}px,${y}px)`, offset: .4 }, { transform: `translate(${x * .4}px,${y * .4 - 30}px) rotate(-200deg)`, offset: .7 }, { transform: 'rotate(-360deg)' }], { duration: 640 });
+      later(() => {
+        const [mx, my] = mid(btn);
+        burst(mx, my, { n: 14, colors: ['#fff', '#ffd24a'], kind: 'star', speed: 260, size: 13, fall: 0 }); ring(mx, my, '#ff5043', 52, 9);
+        bump(btn.querySelector('svg,span'), 1.35, 260);
+      }, 250);
     }
 
     town.onclick = e => {
       const btn = e.target.closest('button');
       if (!btn || busy) return;
-      const f = towers[btn.dataset.t][btn.dataset.i], at = btn.getBoundingClientRect();
+      if (land) land(); // 前の一跳びが終わる前に押したら、先に着地させる
+      const f = towers[btn.dataset.t][btn.dataset.i], at = btn.getBoundingClientRect(), before = power;
       const next = enterFloor(power, f);
+      history.push({ power, now, here, left: left(), done: new Set(towers.flat().filter(g => g.done)) });
+      api.moved();
       if (next === 0) {
-        bounce(btn);
-        fail(f.op ? '強さが0になりました。' : `強さ${power}では、${f.boss ? 'ボス' : '敵'}の${f.n}に勝てません。`, [btn]);
+        const slow = !calm();
+        if (slow) { bounce(btn); sound('jump'); }
+        fail(f.op ? '強さが0になりました。' : `強さ${power}では、${f.boss ? 'ボス' : '敵'}の${f.n}に勝てません。`, [btn], slow ? 1150 : 900);
         return;
       }
-      sound(f.op ? (f.op[0] === '×' ? 'good' : 'bad') : 'hit');
+      const hero = town.querySelector('.me .hero').getBoundingClientRect(), old = now;
       power = next; f.done = true; here = f;
       if (towers[now].every(g => g.done)) now++;
-      render();
+      render(); count();
       focusNear(town, at);
-      const left = (towers[now] || []).filter(g => !g.done);
-      // 勝てる階が1つも残っていなければ、そこで終わりにする。黙っていると、いつまでも考え続けてしまう
-      if (left.length && left.every(g => enterFloor(power, g) === 0)) {
-        const weak = Math.min(...left.filter(g => g.n).map(g => g.n));
-        fail(weak < Infinity ? `強さ${power}では、${left[0].boss ? 'ボス' : '残りの一番弱い敵'}の${weak}に勝てません。` : 'この先へ進むと、強さが0になります。', town.querySelectorAll('button:not(:disabled)'));
+
+      // 判定はここまでで済んでいる。ここからは、跳ぶ → はじける → 数え上がる、を見せる
+      const cell = town.querySelector('.me'), number = cell.querySelector('span'), up = power > before;
+      const hit = () => {
+        land = null;
+        if (!cell.isConnected) return;
+        cell.querySelector('.ghost')?.remove();
+        const [x, y] = mid(cell);
+        if (f.op) {
+          sound(up ? 'good' : 'bad', up ? 1.2 : 1);
+          if (up) burst(x, y, { n: 18, colors: ['#c5ff8f', '#fff', '#8fe04e'], kind: 'star', speed: 240, size: 12, fall: 0 }); else jolt(cell, 5, 0);
+          ring(x, y, up ? '#c5ff8f' : '#ff8a80', 48);
+        } else {
+          sound('hit', f.boss ? .7 : 1);
+          burst(x, y, { n: f.boss ? 44 : 20, colors: ['#e0457f', '#ff96bb', '#fff1c9'], speed: f.boss ? 420 : 280, size: f.boss ? 11 : 8, life: .6, area: 12 });
+          smoke(x, y + 14, 5, '#fff');
+          jolt(town, f.boss ? 9 : 3, f.boss ? 6 : 2);
+        }
+        say(f.op || `＋${f.n}`, x, y - 34, up ? '#ffe27a' : '#ffb3ab', f.boss ? 34 : 24);
+        bump(cell.querySelector('.hero'), up ? 1.3 : .75, 260);
+        number.style.visibility = '';
+        countUp(number, before, power, 320); bump(number, up ? 1.45 : .7, 320);
+        if (now > old && now < towers.length) later(() => { // 塔が1つ片づいた
+          const done = town.children[old + 1]; sound('match', 1.2);
+          burst(mid(done)[0], done.getBoundingClientRect().top, { n: 16, colors: ['#ffcf2e', '#fff'], kind: 'star', speed: 220, size: 12, fall: 0 });
+        }, 200);
+      };
+      if (calm()) hit();
+      else {
+        number.textContent = before; number.style.visibility = 'hidden'; // 着地までは、倒す相手だけを見せる
+        if (!f.op) cell.insertAdjacentHTML('beforeend', `<div class="ghost">${SPRITES[f.boss ? 'boss' : 'enemy']}</div>`);
+        else cell.insertAdjacentHTML('beforeend', `<div class="ghost">${label(f)}</div>`);
+        fly(cell.querySelector('.hero'), hero, { ms: 230, arc: 46, grow: .15 });
+        sound('jump');
+        const timer = setTimeout(hit, 190); timers.push(timer);
+        land = () => { clearTimeout(timer); hit(); };
       }
-      if (now === towers.length) { busy = true; timer = setTimeout(() => api.win(`強さ${power}で塔を制覇しました。最高は${best}です。`, Math.max(1, (power >= best ? 3 : power >= best * 0.985 ? 2 : 1) - (hinted ? 1 : 0))), 450); }
+
+      if (now === towers.length) {
+        busy = true;
+        later(() => { const h = town.querySelector('.hero'); if (h) h.innerHTML = SPRITES.happy; h?.classList.add('joy'); }, 350);
+        later(() => api.win(`強さ${power}で塔を制覇しました。最高は${best}です。`, Math.max(1, (power >= best ? 3 : power >= best * 0.985 ? 2 : 1) - (hinted ? 1 : 0))), 1000);
+        return;
+      }
+      // 勝てる階が1つも残っていなければ、そこで終わりにする。黙っていると、いつまでも考え続けてしまう
+      const rest = left();
+      if (rest.every(g => enterFloor(power, g) === 0)) {
+        const weak = Math.min(...rest.filter(g => g.n).map(g => g.n));
+        fail(weak < Infinity ? `強さ${power}では、${rest[0].boss ? 'ボス' : '残りの一番弱い敵'}の${weak}に勝てません。` : 'この先へ進むと、強さが0になります。', [...town.querySelectorAll('button:not(:disabled)')], calm() ? 900 : 1500);
+      }
     };
 
+    // 残りの階のうち、最後に一番強くなれるもの
+    function bestFloor() {
+      const result = f => Math.max(...allOutcomes(enterFloor(power, f), left().filter(g => g !== f)));
+      const f = left().reduce((a, b) => (result(b) > result(a) ? b : a));
+      return result(f) ? town.querySelector(`[data-t="${now}"][data-i="${towers[now].indexOf(f)}"]`) : null;
+    }
     api.onHint(() => {
       if (busy) return;
-      // 残りの階のうち、最後に一番強くなれるものを光らせる
-      const left = towers[now].filter(f => !f.done);
-      const result = f => Math.max(...allOutcomes(enterFloor(power, f), left.filter(g => g !== f)));
-      const f = left.reduce((a, b) => (result(b) > result(a) ? b : a));
-      if (result(f) === 0) { api.status('ここからは勝てません。「やり直す」を押しましょう。'); return; }
+      const btn = bestFloor();
+      if (!btn) { api.status('ここからは勝てません。「やり直す」を押してください。'); return; }
       hinted = true;
-      town.querySelector(`[data-t="${now}"][data-i="${towers[now].indexOf(f)}"]`).classList.add('hint');
+      btn.classList.add('hint'); api.point([btn]);
     });
-    api.status(level === 0 ? '自分より小さい数字の敵を押すと、その数字だけ強くなります。塔を空にすると次へ進めます。'
-      : level === 1 ? '×2は強さが2倍になります。いつ取るかが大事です。'
-      : level === 3 ? '÷2は強さが半分になります。塔を空にするには必ず通ります。'
-      : 'ボスより大きい数字になる順番を探しましょう。');
+    api.guide(() => (busy ? null : [bestFloor()].filter(Boolean)));
+    if (level === 0) api.status('自分より小さい数字の敵を押すと、その数だけ強くなります。');
+    else if (level === 1) api.status('×2は強さが2倍になります。いつ取るかが大事です。');
+    else if (level === 3) api.status('÷2は強さが半分になります。塔を空にするには必ず通ります。');
+    else count();
     render();
-    return () => clearTimeout(timer);
+    return () => timers.forEach(clearTimeout);
   },
 });

@@ -11,7 +11,8 @@
   const dateName = key => `${Number(key.slice(5, 7))}月${Number(key.slice(8))}日`;
 
   // ---------- 記録 ----------
-  // 形: { pin: { done: [0, 1], stars: { 0: 3 } }, days: { '2026-12-22': 3 }（今日の1面の日付と星）, sound: true }
+  // 形: { pin: { done: [0, 1], stars: { 0: 3 } }, days: { '2026-12-22': 3 }（今日の1面の日付と星）, sound: true,
+  //       recent: 'pin'（最後に遊んだゲーム） }
   const isMap = v => v !== null && typeof v === 'object' && !Array.isArray(v);
   const isStars = n => n === 1 || n === 2 || n === 3;
   // 端末から読む。壊れている所だけを捨て、読める所は残す。知らない項目は、新しい版のものかもしれないので触らない
@@ -52,12 +53,13 @@
   let daily = null;  // 今日の1面を遊んでいるときは、その日付とゲーム。遊ぶうちに0時を過ぎても、始めた日の記録にする
 
   // ---------- 今日の1面 ----------
-  // 日付から種を作るので、同じ日はだれが開いても同じ面になる
+  // 日付から種を作るので、同じ日はだれが開いても同じ面になる。月曜はやさしく、土曜に向けて難しくする
   const DAILY_GAMES = ['tile', 'park', 'water', 'line'];
   const FIRST_DAY = '2026-12-01'; // カレンダーで戻れる一番古い日
+  const WEEK_DAY = '2027-01-04'; // この日から曜日で難しさを変える。前の日の面は変えない
   function dailyOf(key) {
-    const n = dayNumber(key);
-    return { key, game: GAMES.find(g => g.id === DAILY_GAMES[n % DAILY_GAMES.length]), seed: n * 101 };
+    const n = dayNumber(key), day = (n + 4) % 7; // 0が日曜
+    return { key, game: GAMES.find(g => g.id === DAILY_GAMES[n % DAILY_GAMES.length]), seed: n * 101, day, hard: key >= WEEK_DAY ? DAY_HARD[day] : undefined };
   }
   const today = () => dailyOf(dayKey());
   const runFrom = n => { let c = 0; while (save.days[keyOfNumber(n - c)]) c++; return c; }; // その日から前へ、何日続いているか
@@ -68,27 +70,48 @@
   const starRow = (n, max = 3) => `<span class="stars" role="img" aria-label="星${n}つ">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
 
   // ---------- 一覧 ----------
+  const firstLeft = g => Array.from({ length: g.levels }, (_, i) => i).find(i => !save[g.id].done.includes(i)); // まだクリアしていない一番下の面
+  // 1回押すだけで続きへ行くための、次に遊ぶ面。最後に遊んだゲームを全部クリアしていたら、まだのゲームへ
+  function nextUp() {
+    const recent = GAMES.find(g => g.id === save.recent) || GAMES.find(g => save[g.id].done.length);
+    const g = [recent, ...GAMES].find(g => g && firstLeft(g) !== undefined);
+    return g ? { game: g, level: firstLeft(g), fresh: !recent } : null;
+  }
+  const artOf = (g, cls = '') => `<svg class="${cls}" viewBox="0 0 200 200" aria-hidden="true">${g.art.replace(/width="120" height="120"/g, 'width="60" height="60"')}</svg>`;
+
   function showHome() {
     leave();
     game = null; daily = null;
     show('home');
     $('unsaved').hidden = kept;
     sure = false; $('clear').textContent = '記録を全部消す'; // 1回目を押したまま離れた人が、次の1回で消してしまわないように
-    const t = today(), cleared = save.days[t.key], run = streak();
-    $('daily').innerHTML = `<span class="date"><small>${Number(t.key.slice(5, 7))}月</small>${Number(t.key.slice(8))}</span>
-      <span><small>今日の1面</small><b>${t.game.name}</b><small>${cleared ? 'クリア済み。次は明日0時' : run ? `今日も解くと${run + 1}日連続` : '全員が同じ面に挑戦'}</small></span>
-      <span class="streak">${cleared ? starRow(cleared) : '<em>挑戦</em>'}${run ? `<small>${run}日連続</small>` : ''}</span>`;
     const all = GAMES.reduce((n, g) => n + got(g), 0), max = GAMES.reduce((n, g) => n + g.levels * 3, 0);
-    $('total').innerHTML = starCount(all, max);
-    $('tiles').innerHTML = GAMES.map(g => `<a href="#${g.id}"><svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${g.art.replace(/width="120" height="120"/g, 'width="60" height="60"')}</svg>
-        <h2>${g.name}</h2>${starCount(got(g), g.levels * 3)}</a>`).join('') +
-      `<a href="#calendar"><svg viewBox="0 0 200 200" aria-hidden="true">${CALENDAR_ART}</svg><h2>カレンダー</h2><span class="star-count">${Object.keys(save.days).length}<small>日クリア</small></span></a>
-       <a href="#trophy"><svg viewBox="0 0 200 200" aria-hidden="true"><path fill="#7a4fc0" d="M0 0h200v200H0z"/><path d="M0 150h200v50H0z" fill="#5b3699"/><g transform="translate(34 26) scale(3.3)">${cup('#ffcf2e', '#a86400')}</g></svg><h2>トロフィー</h2><span class="star-count">${trophies().filter(t => t.n >= t.goal).length}<small>/${trophies().length}</small></span></a>`;
+    $('total').innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${cup('#ffcf2e', '#a86400')}</svg><span class="hide">トロフィーを見る</span>${starCount(all, max)}`;
+
+    const up = nextUp();
+    $('resume').hidden = !up;
+    if (up) {
+      const { game: g, level: l, fresh } = up;
+      $('resume').href = `#${g.id}/${l + 1}`;
+      $('resume').style.backgroundImage = `linear-gradient(#0000 40%,#0d153366),${svgUrl(SCENES[g.id])}`;
+      $('resume').innerHTML = `${artOf(g)}<span class="what"><small>${fresh ? '最初の1面' : 'つづき'}</small><b>${g.name}</b><span class="bar" role="img" aria-label="${g.levels}面のうち${save[g.id].done.length}面クリア"><i style="width:${save[g.id].done.length / g.levels * 100}%"></i></span></span>
+        <span class="big">${fresh ? 'はじめる' : `${l + 1}面を遊ぶ`}</span>`;
+      if (fresh) later(() => pointHand([$('resume').querySelector('.big')]), 900); // はじめての人に、押す所を見せる
+    }
+
+    const t = today(), cleared = save.days[t.key], run = streak(), n = dayNumber(t.key);
+    // 直近の7日。どの日が空いているかが見えると、うめたくなる
+    const week = Array.from({ length: 7 }, (_, i) => { const key = keyOfNumber(n - 6 + i), s = save.days[key]; return `<i class="${s ? 'on' : ''} ${i === 6 ? 'now' : ''} ${key < FIRST_DAY ? 'none' : ''}">${'日月火水木金土'[(n - 6 + i + 4) % 7]}</i>`; }).join('');
+    $('daily').innerHTML = `<a class="today" href="#daily"><span class="date"><small>${Number(t.key.slice(5, 7))}月</small>${Number(t.key.slice(8))}</span>
+        <span><small>今日の1面${t.hard === undefined ? '' : `・${levelName(t)}`}</small><b>${t.game.name}</b></span>${cleared ? starRow(cleared) : '<em>挑戦</em>'}</a>
+      <a class="week" href="#calendar"><span class="days" aria-hidden="true">${week}</span><span class="run">${run ? `${run}日連続` : 'カレンダー'}</span>${ICON.next}</a>`;
+    $('tiles').innerHTML = GAMES.map(g => `<a href="#${g.id}">${artOf(g)}<h2>${g.name}</h2>${starCount(got(g), g.levels * 3)}</a>`).join('');
   }
+  const DAY_HARD = [3, 0, 1, 2, 3, 4, 5]; // 日曜から土曜までの難しさ。0がやさしい
+  const levelName = t => `${'日月火水木金土'[t.day]}曜は${['やさしめ', 'やさしめ', 'ふつう', 'ふつう', '難しめ', '一番難しい'][t.hard]}`;
   const got = g => Object.values(save[g.id].stars).reduce((a, b) => a + b, 0);
   const starCount = (n, max) => `<span class="star-count"><i aria-hidden="true"></i><span class="hide">集めた星</span>${n}<small>/${max}</small></span>`;
   // ---------- カレンダー ----------
-  const CALENDAR_ART = `<path fill="#ffb648" d="M0 0h200v200H0z"/><rect x="34" y="40" width="132" height="126" rx="16" fill="#fff"/><path d="M34 76V56q0-16 16-16h100q16 0 16 16v20z" fill="#e8372c"/><path d="M68 28v24M132 28v24" stroke="#7a3f00" stroke-width="10" stroke-linecap="round"/><g fill="#d9dfec"><rect x="50" y="90" width="26" height="26" rx="6"/><rect x="87" y="90" width="26" height="26" rx="6"/><rect x="50" y="126" width="26" height="26" rx="6"/><rect x="124" y="126" width="26" height="26" rx="6"/></g><path d="m137 84 5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1zM100 120l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z" fill="#ffc91f" stroke="#b86f00" stroke-width="2.500" stroke-linejoin="round"/>`.replaceAll('2.500', '2.5');
   let shown = null; // 表示中の月 '2026-12'
   function showCalendar(move = 0) {
     leave(); game = null; daily = null;
@@ -104,7 +127,7 @@
     $('cal-top').innerHTML = [[streak(), '日連続'], [longest(), '日が最長'], [Object.keys(save.days).length, '日クリア']].map(([n, t]) => `<div><b>${n}</b>${t}</div>`).join('');
     $('cal-days').innerHTML = [...'日月火水木金土'].map(d => `<b>${d}</b>`).join('') + '<i></i>'.repeat(first.getUTCDay()) + Array.from({ length: size }, (_, i) => {
       const key = `${shown}-${String(i + 1).padStart(2, '0')}`, stars = save.days[key];
-      if (key > now || key < FIRST_DAY) return `<span>${i + 1}</span>`;
+      if (key > now || key < FIRST_DAY) return `<span class="off">${i + 1}</span>`;
       return `<a href="#daily/${key}" class="${stars ? 'done' : ''} ${key === now ? 'now' : ''}" aria-label="${dateName(key)}、${dailyOf(key).game.name}、${stars ? `星${stars}つ` : '未クリア'}">${i + 1}${stars ? starRow(stars) : ''}</a>`;
     }).join('');
   }
@@ -125,30 +148,52 @@
     ];
     return list.map(([name, how, n, goal]) => ({ name, how, n: Math.min(n, goal), goal }));
   }
+  let chosen = null; // 棚で押したトロフィーの番号。上の札に、条件と進み具合を大きく出す
   function showTrophies() {
     leave(); game = null; daily = null;
     show('trophy');
     const list = trophies();
     $('trophy-count').innerHTML = `<span class="star-count">${list.filter(t => t.n >= t.goal).length}<small>/${list.length}</small></span>`;
-    $('shelf').innerHTML = list.map(t => { const ok = t.n >= t.goal; return `<div class="plate ${ok ? 'have' : ''}"><svg viewBox="0 0 40 40" aria-hidden="true">${ok ? cup('#ffcf2e', '#a86400') : cup('#c9d1e0', '#8c97b2')}</svg><div><h2>${t.name}</h2><p>${t.how}</p>${ok ? '<em>獲得</em>' : `<div class="gauge"><i style="width:${t.n / t.goal * 100}%"></i><span>${t.n} / ${t.goal}</span></div>`}</div></div>`; }).join('');
+    const ok = t => t.n >= t.goal, common = list.length - GAMES.length;
+    // 何も選んでいなければ、あと少しで取れるものを出す
+    const near = list.map((t, i) => i).filter(i => !ok(list[i])).sort((a, b) => list[b].n / list[b].goal - list[a].n / list[a].goal)[0];
+    const at = chosen ?? near ?? 0, t = list[at];
+    const face = (t, i) => i < common ? `<svg viewBox="0 0 40 40" aria-hidden="true">${ok(t) ? cup('#ffcf2e', '#a86400') : cup('#d9d0e8', '#9484b4')}</svg>` : artOf(GAMES[i - common], 'round-art');
+    $('shelf-top').className = 'plate' + (ok(t) ? ' have' : '');
+    $('shelf-top').innerHTML = `${face(t, at)}<div><small>${ok(t) ? '獲得ずみ' : chosen === null ? 'もう少しで取れる' : 'まだ取っていない'}</small><h2>${t.name}</h2><p>${t.how}</p>${ok(t) ? '' : `<div class="gauge"><i style="width:${t.n / t.goal * 100}%"></i><span>${t.n} / ${t.goal}</span></div>`}</div>`;
+    const item = (t, i) => `<button type="button" data-i="${i}" class="${ok(t) ? 'have' : ''}" aria-pressed="${i === at}">${face(t, i)}<span>${i < common ? t.name : GAMES[i - common].name}</span>${ok(t) ? '<span class="hide">獲得ずみ</span>' : ''}</button>`;
+    $('shelf').innerHTML = list.slice(0, common).map(item).join('');
+    $('shelf-games').innerHTML = list.slice(common).map((t, i) => item(t, i + common)).join('');
   }
+  $('trophy').onclick = e => { const b = e.target.closest('button'); if (!b) return; chosen = Number(b.dataset.i); sound('tap'); showTrophies(); $('trophy').querySelector(`[data-i="${chosen}"]`).focus({ preventScroll: true }); bump($('shelf-top').querySelector('svg'), 1.15); };
 
   // 画面のうち1つだけを出し、背景を合わせる
   function show(name) {
     for (const id of ['home', 'calendar', 'trophy', 'map', 'play']) $(id).hidden = id !== name;
-    document.body.style.backgroundImage = name === 'map' ? 'none' : svgUrl(SCENES[game && name !== 'home' ? game.id : 'home']);
+    paint(name);
+  }
+  // 横に広い画面では、景色を引き伸ばさず、左右に折り返して続ける
+  function paint(name) {
+    const id = game && name !== 'home' ? game.id : 'home', wide = innerWidth / innerHeight;
+    document.body.style.backgroundImage = name === 'map' ? 'none' : svgUrl(wide > .7 ? wideScene(SCENES[id], Math.ceil(800 * wide)) : SCENES[id]);
     document.body.style.backgroundColor = name === 'map' ? MAPS[game.id][0] : '';
   }
+  addEventListener('resize', () => paint(['home', 'calendar', 'trophy', 'map', 'play'].find(id => !$(id).hidden)));
 
+  let timers = [];
+  const later = (work, ms) => timers.push(setTimeout(work, ms)); // 画面を離れると取り消される
   // 前のゲームのアニメーションやタイマーを必ず止める
   function leave() {
     if (stop) stop();
-    stop = null; hint = null;
-    $('foot').append($('hint')); // ゲームの中に移していたヒントのボタンを、元の場所に戻す
+    stop = null; hint = null; guide = null; count = 0;
+    timers.forEach(clearTimeout); timers = [];
+    hideHand();
+    fx.parts.length = 0;
+    $('foot').querySelectorAll('.own').forEach(b => b.remove());
+    calmRetry();
     $('stage').className = '';
     $('stage').replaceChildren();
-    $('result').hidden = true;
-    $('play').inert = false;
+    closeResult();
   }
 
   // ---------- 面を選ぶ地図 ----------
@@ -170,28 +215,68 @@
     const ground = Array.from({ length: Math.ceil(H / 180) }, (_, i) => `<path d="M-1600 ${i * 180 + 60}${'q100-46 200-10t200 10'.repeat(9)}v84${'q-100 40-200 10t-200-10'.repeat(9)}z" fill="${dark}"/>`).join('');
     $('map-name').textContent = game.name;
     $('map-stars').innerHTML = starCount(got(game), game.levels * 3);
-    $('levels').style.height = H + 'px';
+    $('levels').style.aspectRatio = `${MAP_W} / ${H}`; // 画面の幅に合わせて、道とボタンを同じ割合で縮める
     $('levels').innerHTML = `<svg viewBox="0 0 ${MAP_W} ${H}" aria-hidden="true">${ground}<path d="${path}" fill="none" stroke="#0002" stroke-width="34" transform="translate(0 5)"/><path d="${path}" fill="none" stroke="${road}" stroke-width="28" stroke-linecap="round"/><path d="${path}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="3" stroke-dasharray="3 13" stroke-linecap="round"/>${props}</svg>` +
       Array.from({ length: game.levels }, (_, i) => { const [x, y] = at(i), ok = done.includes(i);
-        return `<button type="button" data-i="${i}" class="${ok ? 'done' : ''} ${i === next ? 'next' : ''}" style="left:${x / MAP_W * 100}%;top:${y}px" aria-label="${i + 1}面${ok ? `、クリア済み、星${stars[i] || 1}つ` : ''}">${i + 1}${ok ? starRow(stars[i] || 1) : ''}${i === next && !ok ? `<span class="me">${SPRITES.hero}</span>` : ''}</button>`; }).join('');
+        return `<button type="button" data-i="${i}" class="${ok ? 'done' : ''} ${i === next ? 'next' : ''}" style="left:${x / MAP_W * 100}%;top:${y / H * 100}%" aria-label="${i + 1}面${ok ? `、クリア済み、星${stars[i] || 1}つ` : ''}">${i + 1}${ok ? starRow(stars[i] || 1) : ''}${i === next && !ok ? `<span class="me">${SPRITES.hero}</span>` : ''}</button>`; }).join('');
     $('go').textContent = `${next + 1}面で遊ぶ`;
     $('go').onclick = () => { location.hash = `${game.id}/${next + 1}`; };
-    scrollTo(0, at(next)[1] - innerHeight * 0.55);
+    scrollTo(0, at(next)[1] * $('levels').clientWidth / MAP_W - innerHeight * 0.55);
   }
 
-  function play(next) {
+  let count = 0, guide = null; // 今の面で動かした手数と、遊び方を指す手の行き先
+  // 1面だけ、白い手が遊び方を見せる。触ると消え、3秒止まるとまた出る
+  function teach(wait) {
+    if (!guide) return;
+    clearTimeout(teach.timer);
+    teach.timer = setTimeout(() => { if (guide && $('result').hidden && !$('play').hidden) { const [spots, more] = [guide(), guide.more]; if (spots) pointHand(spots, more); } }, wait);
+    timers.push(teach.timer);
+  }
+  addEventListener('pointerdown', () => { if (!$('play').hidden) { hideHand(); teach(3000); } }, true);
+  addEventListener('keydown', () => { if (!$('play').hidden) { hideHand(); teach(3000); } }, true);
+
+  function play(next, start) {
     const had = trophies().filter(t => t.n >= t.goal).map(t => t.name);
     leave();
     level = next;
     show('play');
+    if (!daily && save.recent !== game.id) change(() => { save.recent = game.id; });
     $('name').innerHTML = daily ? `${daily.key === dayKey() ? '今日' : dateName(daily.key)}の1面<small>${game.name}</small>` : `ステージ ${level + 1}<small>${game.name}</small>`;
     $('back').href = daily ? (daily.key === dayKey() ? '#home' : '#calendar') : '#' + game.id;
     $('hint').hidden = true;
+    let undone = false; // 負けた後に前の手へ戻ったか。戻れるのは1回だけで、星は2つまでになる
     // ゲーム側は、ここにある関数だけで外とやり取りする
-    stop = game.start($('stage'), level, {
-      status: t => { $('status').textContent = t; },
+    const api = {
+      // 帯に文を出す。遊び方や、ヒントが見つからないときの知らせ
+      status(t) { const box = $('status'); box.className = ''; box.style.removeProperty('--full'); setText(box, t); },
+      // 帯に数字を出す。left は [前の字, 数, 後ろの字]、right は右端の文（[星3つの条件] か HTML）、full は進み具合 0〜1
+      meter([before, n, after = ''], right, full = 0) {
+        const box = $('status');
+        if (box.className !== 'meter') { box.className = 'meter'; box.innerHTML = '<span class="left"><small></small><b></b><small></small></span><span class="aim"></span>'; }
+        const [left, aim] = box.children, [a, b, c] = left.children;
+        const say = Array.isArray(right) ? `<i aria-hidden="true"></i><span class="hide">星3つは</span>${right[0]}` : right;
+        if (a.textContent !== before) a.textContent = before;
+        if (c.textContent !== after) c.textContent = after;
+        if (b.textContent !== String(n)) { b.textContent = n; bump(b, 1.25, 180); }
+        if (aim.dataset.now !== say) { aim.dataset.now = say; aim.innerHTML = say; }
+        box.style.setProperty('--full', full);
+      },
+      // 下の列に、そのゲームだけの道具を足す
+      tool(icon, label, work) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'tool own'; b.innerHTML = `${ICON[icon]}<small>${label}</small>`;
+        b.onclick = work;
+        $('foot').insertBefore(b, $('hint'));
+        return b;
+      },
       onHint(f) { hint = f; $('hint').hidden = false; },
+      point(spots, more) { pointHand(spots, { times: 2, ...more }); },
+      // 1面で、まだクリアしていない人だけに見せる
+      guide(f, more) { if (!daily && level === 0 && !save[game.id].done.includes(0)) { guide = f; guide.more = more; teach(700); } },
+      moved() { count++; hideHand(); teach(3000); },
       win(t, stars) {
+        if (undone) stars = Math.min(2, stars);
+        const best = daily ? save.days[daily.key] || 0 : save[game.id].stars[level] || 0;
         change(() => {
           if (daily) { save.days[daily.key] = Math.max(save.days[daily.key] || 0, stars); return; }
           const r = save[game.id];
@@ -199,37 +284,56 @@
           r.stars[level] = Math.max(r.stars[level] || 0, stars);
         });
         sound('win');
-        showResult(stars, t, trophies().filter(x => x.n >= x.goal && !had.includes(x.name)).map(x => x.name));
+        showResult(stars, t, { won: trophies().filter(x => x.n >= x.goal && !had.includes(x.name)).map(x => x.name), best });
       },
-      lose(t) { sound('lose'); showResult(0, t); },
-    });
-    // 道具のボタンがあるゲームでは、ヒントも同じ列に並べる
-    $('stage').querySelector('.tools')?.append($('hint'));
+      // back は、前の手へ戻す関数。steps は何手前か。show は、札に隠れると困る、負けた原因の要素
+      lose(t, { back, steps = 1, show } = {}) {
+        sound('lose');
+        showResult(0, t, { show, steps, back: back && !undone ? () => { undone = true; closeResult(); back(); } : null });
+      },
+    };
+    stop = game.start($('stage'), level, api);
+    if (start) start();
   }
 
   let ready = 0;
-  function showResult(stars, text, won = []) {
+  function closeResult() { $('result').hidden = true; $('play').inert = false; $('play').style.translate = ''; }
+  function showResult(stars, text, { won = [], best = 0, back, steps, show } = {}) {
     const last = daily || level === game.levels - 1;
+    clearTimeout(teach.timer); hideHand();
     $('rtitle').textContent = stars ? 'クリア' : '失敗';
     $('rstars').innerHTML = stars ? starRow(stars) : '';
-    $('rtext').textContent = text + (stars && daily ? (streak() > 1 ? ` ${streak()}日連続です。` : '') : '') + (stars && !kept ? ' この記録は、閉じると消えます。' : '');
+    setText($('rtext'), text + (stars && best && stars > best ? ` 前より星が${stars - best}つ増えました。` : '') + (stars && daily ? (streak() > 1 ? ` ${streak()}日連続です。` : '') : '') + (stars && !kept ? ' この記録は、閉じると消えます。' : ''));
     $('rwon').innerHTML = won.map(t => `<span><svg viewBox="0 0 40 40" aria-hidden="true">${cup('#ffcf2e', '#a86400')}</svg>トロフィー「${t}」を獲得</span>`).join('');
-    $('rmain').textContent = !stars ? 'もう一度' : daily ? 'カレンダーへ' : last ? '一覧へ' : '次の面へ';
-    $('rsub').hidden = !stars;
-    $('rshare').hidden = !stars || !daily;
-    $('rshare').textContent = '結果を送る';
-    $('rmain').onclick = () => {
+    $('rmain').textContent = back ? `${steps}手前に戻る` : !stars ? 'もう一度' : daily ? 'カレンダーへ' : last ? '一覧へ' : '次の面へ';
+    $('rmain').onclick = back || (() => {
       if (!stars) play(level);
       else location.hash = daily ? 'calendar' : last ? game.id : `${game.id}/${level + 2}`;
-    };
+    });
+    // 脇のボタン。星3つなら、次へ進むだけでよいので「もう一度」は出さない
+    $('rsub').hidden = stars === 3 || (!stars && !back);
+    $('rsub').textContent = stars ? 'もう一度' : '最初から';
+    $('rhint').hidden = !!stars || !!back || !hint;
+    $('rlist').hidden = !!stars;
+    $('rlist').href = $('back').href;
+    $('rlist').textContent = daily ? 'やめる' : '面を選ぶ';
+    $('rshare').hidden = !stars || !daily;
+    $('rshare').textContent = '結果を送る';
     // 盤を続けて押している人が、読む前に「もう一度」を押してしまわないよう、出た直後の0.4秒は押せなくする
-    $('result').className = (stars ? 'won' : '') + ' wait';
+    $('result').className = (stars ? 'won' : 'lost') + ' wait';
     clearTimeout(ready);
     ready = setTimeout(() => { $('result').classList.remove('wait'); $('rmain').focus({ preventScroll: true }); }, 400);
-    // 紙吹雪。色、位置、落ちる速さを少しずつ変える
-    $('confetti').innerHTML = stars ? Array.from({ length: 44 }, (_, i) => `<i style="left:${i * 37 % 100}%;background:${['#ff5043', '#ffcf2e', '#37b6f5', '#5cc94f', '#b56cf0'][i % 5]};animation-delay:${i * 7 % 10 / 10}s;animation-duration:${2.2 + i % 5 * .35}s;rotate:${i * 47}deg"></i>`).join('') : '';
     $('result').hidden = false;
     $('play').inert = true; // 札が出ている間、Tabキーで後ろのボタンへ抜けないようにする
+    if (stars) {
+      // 星は1つずつ、音を上げながら止まる。紙吹雪は、星3つと今日の1面だけ
+      document.querySelectorAll('#rstars .on').forEach((s, i) => later(() => { sound('star', scale(i * 2)); burst(...mid(s), { n: 10, colors: ['#ffe27a', '#fff'], kind: 'star', speed: 190, size: 11, life: .5, fall: 0 }); }, 430 + i * 190));
+      if (stars === 3 || daily) for (const side of [0, 1]) burst(side ? innerWidth : 0, innerHeight * .72, { n: 34, colors: ['#ff5043', '#ffcf2e', '#37b6f5', '#5cc94f', '#ff8cc6'], kind: 'paper', speed: 900, size: 10, life: 2, fall: 620, drag: 1.7, angle: side ? -2.1 : -1.04, wide: .9, wait: .15 });
+    } else if (show) {
+      // 負けた原因が札の下に隠れるなら、盤ごと上へ送る
+      const over = show.getBoundingClientRect().bottom + 14 - (innerHeight - document.querySelector('.panel').offsetHeight);
+      if (over > 0) $('play').style.translate = `0 ${-over}px`;
+    }
   }
 
   $('rshare').onclick = async () => {
@@ -242,7 +346,16 @@
   };
 
   $('levels').onclick = e => { const b = e.target.closest('button'); if (b) location.hash = `${game.id}/${Number(b.dataset.i) + 1}`; };
-  $('retry').onclick = $('rsub').onclick = () => play(level);
+  $('rsub').onclick = () => play(level);
+  $('rhint').onclick = () => play(level, () => hint());
+  // 3手以上進めた盤は、1回押しただけでは消さない
+  let asked = 0;
+  function calmRetry() { clearTimeout(asked); asked = 0; $('retry').classList.remove('ask'); $('retry').querySelector('small').textContent = 'やり直す'; }
+  $('retry').onclick = () => {
+    if (count < 3 || asked) { play(level); return; }
+    $('retry').classList.add('ask'); $('retry').querySelector('small').textContent = 'もう一度押す';
+    asked = setTimeout(calmRetry, 2000);
+  };
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('result').hidden) location.hash = $('back').hash; });
   $('hint').onclick = () => { if (hint && $('result').hidden) hint(); };
 
@@ -251,8 +364,7 @@
   const mutes = document.querySelectorAll('.mute');
   const drawMute = () => mutes.forEach(b => { b.innerHTML = audio.on ? ICON.sound : ICON.mute; b.setAttribute('aria-pressed', String(audio.on)); b.setAttribute('aria-label', audio.on ? '音あり' : '音なし'); });
   mutes.forEach(b => { b.onclick = () => { audio.on = !audio.on; change(() => { save.sound = audio.on; }); drawMute(); sound('tap'); }; });
-  document.querySelectorAll('[data-icon]').forEach(b => { b.innerHTML = ICON[b.dataset.icon]; });
-  $('hint').innerHTML = ICON.hint + '<small>ヒント</small>';
+  document.querySelectorAll('[data-icon]').forEach(b => { b.insertAdjacentHTML('afterbegin', ICON[b.dataset.icon]); });
   drawMute();
   for (const type of ['pointerup', 'keydown']) addEventListener(type, unlockSound, true);
 
@@ -273,9 +385,9 @@
       const ok = isDay(number) && number >= FIRST_DAY && number <= dayKey();
       const t = ok ? dailyOf(number) : today();
       game = t.game; daily = t;
-      play(game.daily(t.seed));
+      play(game.daily(t.seed, t.hard));
     } else if (name === 'calendar') showCalendar();
-    else if (name === 'trophy') showTrophies();
+    else if (name === 'trophy') { chosen = null; showTrophies(); }
     else {
       const found = GAMES.find(g => g.id === name);
       if (!found) { showHome(); scrollTo(0, 0); return; }

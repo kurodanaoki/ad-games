@@ -40,19 +40,32 @@ function makeParkLevel(level) {
   let best = [];
   for (let attempt = 0; attempt < 40 && best.length < count; attempt++) {
     const cars = [];
+    const used = new Set(), at = ([x, y]) => y * w + x;
     while (cars.length < count) {
-      const used = new Set(cars.flatMap(carCells).map(String));
+      // いま外へ出られる車が通るマスに、その車の印（2進数の1けた）を付けておく。
+      // 置ける場所を全部くらべるので、毎回たどり直すと遅いスマホで1秒ほど待たせる
+      const lane = new Int32Array(w * h);
+      cars.forEach((c, i) => {
+        const { free, hit } = lookAhead(c, cars, w, h), [dx, dy] = PARK_DIRS[c.dir], cells = carCells(c), [x, y] = c.dir === 1 || c.dir === 2 ? cells.at(-1) : cells[0];
+        if (!hit) for (let k = 1; k <= free; k++) lane[at([x + dx * k, y + dy * k])] |= 1 << i;
+      });
       const spots = [];
       for (let dir = 0; dir < 4; dir++) for (let len = 2; len <= 3; len++) for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
         const car = { x, y, dir, len };
-        if (carCells(car).some(([cx, cy]) => cx >= w || cy >= h || used.has(cx + ',' + cy))) continue;
-        if (lookAhead(car, cars, w, h).hit) continue;
+        const cells = carCells(car);
+        if (cells.some(c => c[0] >= w || c[1] >= h || used.has(at(c)))) continue;
+        const [dx, dy] = PARK_DIRS[dir];
+        let [px, py] = dir === 1 || dir === 2 ? cells.at(-1) : cells[0];
+        do { px += dx; py += dy; } while (px >= 0 && py >= 0 && px < w && py < h && !used.has(at([px, py])));
+        if (px >= 0 && py >= 0 && px < w && py < h) continue; // 前に車がいる
         // すでに置いた車の前をふさぐ場所ほど選ばれやすくする。ふさぐ車が多いほど、順番を考える面になる
-        const blocks = cars.filter(c => !lookAhead(c, cars, w, h).hit && lookAhead(c, [...cars, car], w, h).hit).length;
+        let blocks = 0;
+        for (let bits = cells.reduce((b, c) => b | lane[at(c)], 0); bits; bits &= bits - 1) blocks++;
         spots.push([random() + blocks * 0.8, car]);
       }
       if (!spots.length) break;
-      cars.push(spots.reduce((a, b) => (b[0] > a[0] ? b : a))[1]);
+      const next = spots.reduce((a, b) => (b[0] > a[0] ? b : a))[1];
+      cars.push(next); carCells(next).forEach(c => used.add(at(c)));
     }
     if (cars.length > best.length) best = cars;
   }
@@ -72,12 +85,13 @@ const carArt = (len, color) => {
 GAMES.push({
   id: 'park', name: '駐車場', about: '前が空いた車から順に全部出す',
   levels: PARK_SETTINGS.length,
-  daily: seed => ({ w: 7, h: 9, cars: 17, seed }),
+  // hard は曜日で決まる難しさ（0〜5）。無いときは、前からある日の面なので17台のまま
+  daily: (seed, hard) => ({ w: hard < 2 ? 6 : 7, h: hard < 2 ? 8 : 9, cars: hard === undefined ? 17 : [12, 13, 15, 16, 18, 19][hard], seed }),
   art: `<rect width="200" height="200" fill="#6d7690"/><path d="M0 100h200M66 0v200M133 0v200" stroke="#ffffff66" stroke-width="4" stroke-dasharray="14 10"/><g transform="translate(70 66)">${carArt(2, '#ef4a45')}</g><g transform="translate(16 20) scale(.85)">${carArt(2, '#3d8df0')}</g><g transform="translate(192 20) rotate(90) scale(.9)">${carArt(2, '#ffc92e')}</g><g transform="translate(190 188) rotate(180) scale(.85)">${carArt(2, '#3fb968')}</g><g transform="translate(6 186) rotate(-90) scale(.6)">${carArt(2, '#eef1f6')}</g>`,
 
   start(stage, level, api) {
     const { w, h, cars: all } = makeParkLevel(level);
-    let cars = [...all], lives = PARK_LIVES, over = false, hinted = false;
+    let cars = [...all], lives = PARK_LIVES, over = false, hinted = false, chain = 0, lastOut = 0;
     const timers = [];
     const later = (work, ms) => timers.push(setTimeout(work, ms));
     stage.className = 'park';
@@ -88,7 +102,8 @@ GAMES.push({
     lot.style.backgroundSize = `${100 / w}% ${100 / h}%`;
     stage.append(lot);
     const names = ['上', '右', '下', '左'];
-    const tell = () => api.status(`残り${cars.length}台。ぶつかれるのは、あと${lives - 1}回です。`);
+    // 残りの台数と、車のバンパー3つ。ぶつかるたびに1つ割れ、残り1つで赤く脈打つ
+    const tell = () => api.meter(['残り', cars.length, '台'], `<span class="hide">${lives > 1 ? `ぶつかれるのは、あと${lives - 1}回` : lives ? 'もうぶつかれません' : ''}</span><span class="bumpers ${lives === 1 ? 'last' : ''}" aria-hidden="true">${Array.from({ length: PARK_LIVES }, (_, i) => `<svg viewBox="0 0 30 22" class="${i < lives ? '' : 'broken'}"><path d="M4 12q0-8 8-8h6q8 0 8 8v3q0 4-4 4H8q-4 0-4-4z" stroke-width="2.4"/><path d="M8 11h5M17 11h5" stroke-width="3" stroke-linecap="round"/>${i < lives ? '' : '<path d="M16 2l-4 8 5 2-4 9" fill="none" stroke-width="2.6"/>'}</svg>`).join('')}</span>`, 1 - cars.length / all.length);
 
     for (const car of all) {
       const side = car.dir % 2;
@@ -105,51 +120,70 @@ GAMES.push({
       btn.onclick = () => drive(car, btn);
       lot.append(btn);
     }
-
-    function move(btn, car, cells, ms) {
-      const [dx, dy] = PARK_DIRS[car.dir], one = lot.clientWidth / w;
-      btn.style.transition = `transform ${ms}ms ${cells > w + h - 1 ? 'ease-in' : 'ease-out'}`;
-      btn.style.transform = `translate(${dx * cells * one}px,${dy * cells * one}px)`;
+    const one = () => lot.clientWidth / w; // 1マスの大きさ
+    const go = (car, n) => `translate(${PARK_DIRS[car.dir][0] * n * one()}px,${PARK_DIRS[car.dir][1] * n * one()}px)`;
+    // 車の端の位置。front が true なら前、false なら後ろ
+    function edge(car, front, ahead = 0) {
+      const r = lot.getBoundingClientRect(), [dx, dy] = PARK_DIRS[car.dir], u = one(), side = car.dir % 2, k = front ? 1 : -1;
+      const cx = car.x + (side ? car.len : 1) / 2 + dx * (car.len / 2 * k + ahead), cy = car.y + (side ? 1 : car.len) / 2 + dy * (car.len / 2 * k + ahead);
+      return [r.x + cx * u, r.y + cy * u];
     }
+    const dust = (car, ahead, n) => { const [x, y] = edge(car, false, ahead), [dx, dy] = PARK_DIRS[car.dir]; smoke(x, y, n, '#e6e1d3', { angle: Math.atan2(-dy, -dx), wide: 1.3, speed: 100, size: 12, life: .65 }); };
 
     function drive(car, btn) {
       if (over || btn.dataset.busy) return;
       btn.dataset.busy = '1';
       const { free, hit } = lookAhead(car, cars, w, h);
+      api.moved();
       if (!hit) {
         // 判定は押した瞬間に済ませる。走り去る車を待たずに次の車を押せる
         cars = cars.filter(c => c !== car);
-        sound('go');
-        move(btn, car, w + h, 550);
-        later(() => btn.remove(), 550);
-        if (cars.length) tell();
-        else { over = true; api.status('全部の車が出ました。'); later(() => api.win(`${all.length}台、全部出せました。`, Math.max(1, lives - (hinted ? 1 : 0))), 600); }
+        const now = performance.now(), end = !cars.length, ms = end ? 900 : 560;
+        chain = now - lastOut < 1100 ? chain + 1 : 0; lastOut = now; // 続けて出すほど、音が高くなる
+        sound('go', 1 + Math.min(chain, 8) * .07); if (chain) sound('tick', scale(chain));
+        // ひと呼吸しずんでから、砂ぼこりを残して加速する
+        const way = w + h;
+        if (calm()) btn.style.visibility = 'hidden';
+        else btn.animate([{ transform: go(car, 0) }, { transform: go(car, -.09), offset: .13, easing: 'cubic-bezier(.6,0,.9,.5)' }, { transform: go(car, way) }], { duration: ms, fill: 'forwards' });
+        btn.style.zIndex = 2;
+        dust(car, 0, 8);
+        for (const [i, at] of (end ? [.3, .9, 1.8, 3, 4.4] : [.4, 1.5]).entries()) later(() => dust(car, at, end ? 7 : 4), ms * (.3 + i * .1));
+        later(() => btn.remove(), ms);
+        tell();
+        if (end) { over = true; later(() => { sound('match', 1.2); burst(...mid(lot), { n: 26, colors: ['#ffe27a', '#fff'], kind: 'star', speed: 420, size: 14, life: .7, fall: 0 }); }, 520); later(() => api.win(`${all.length}台、全部出せました。`, Math.max(1, lives - (hinted ? 1 : 0))), 1050); }
         return;
       }
-      lives--;
-      sound('bump');
-      move(btn, car, free + 0.18, 110 + free * 40);
+      lives--; chain = 0;
+      const reach = 110 + free * 45, other = lot.querySelector(`[data-id="${hit.id}"]`), [dx, dy] = PARK_DIRS[car.dir];
+      if (!calm()) btn.animate([{ transform: go(car, 0), easing: 'ease-in' }, { transform: go(car, free + .14), offset: .38 }, { transform: go(car, free + .14), offset: .5, easing: 'ease-out' }, { transform: go(car, -.06), offset: .9 }, { transform: go(car, 0) }], { duration: reach / .38 });
+      if (free) sound('go', .8);
+      // 当たった瞬間: 相手が押され、火花が散り、盤が揺れる
       later(() => {
-        lot.querySelector(`[data-id="${hit.id}"]`)?.classList.add('shake');
-        move(btn, car, 0, 180);
-      }, 130 + free * 40);
-      later(() => {
-        delete btn.dataset.busy;
-        lot.querySelector('.shake')?.classList.remove('shake');
-      }, 330 + free * 40);
-      if (lives > 0) tell();
-      else { over = true; api.status('ぶつかりすぎました。'); later(() => api.lose('3回ぶつかりました。前が空いている車から出しましょう。'), 450 + free * 40); }
+        sound('bump');
+        jolt(other, dx * 7, dy * 7, 300); jolt(stage, dx * 5, dy * 5, 240);
+        const [x, y] = edge(car, true, free);
+        burst(x, y, { n: 16, colors: ['#ffe27a', '#fff', '#ff8d2e'], kind: 'star', speed: 260, size: 12, life: .4, fall: 0 }); ring(x, y, '#fff', 40);
+        tell();
+        const dents = document.querySelectorAll('.bumpers svg'); if (dents[lives]) bump(dents[lives], 1.7, 320);
+      }, calm() ? 0 : reach);
+      later(() => { delete btn.dataset.busy; }, reach / .38);
+      if (lives > 0) return;
+      over = true;
+      later(() => other.classList.add('lost'), reach);
+      later(() => api.lose('3回ぶつかりました。前が空いている車から出せます。', { show: other, back() { lives = 1; over = false; other.classList.remove('lost'); tell(); } }), reach + 750);
     }
 
+    const ready = () => cars.find(c => !lookAhead(c, cars, w, h).hit);
     api.onHint(() => {
-      const car = cars.find(c => !lookAhead(c, cars, w, h).hit);
+      const car = ready();
       if (over || !car) return;
       hinted = true;
       const btn = lot.querySelector(`[data-id="${car.id}"]`);
-      btn.classList.add('hint');
+      btn.classList.add('hint'); api.point([btn]);
       later(() => btn.classList.remove('hint'), 1600);
     });
-    api.status(level === 0 ? '車を押すと、矢印の向きに走ります。前が空いている車から順に、全部出しましょう。' : `${all.length}台あります。3回ぶつかると失敗です。`);
+    api.guide(() => { const car = !over && ready(); return car ? [lot.querySelector(`[data-id="${car.id}"]`)] : null; });
+    if (level === 0) api.status('車を押すと、矢印の向きに走ります。前が空いた車から出します。'); else tell();
     return () => timers.forEach(clearTimeout);
   },
 });

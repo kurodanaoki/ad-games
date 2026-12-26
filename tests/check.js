@@ -135,16 +135,25 @@ function checkLine(name, set) {
 }
 if (want('line')) G.LINE_LEVELS.forEach((set, l) => checkLine(`line ${l + 1}`, set));
 
-// 今日の1面: 今日から90日分が、どれも解けること
+// 今日の1面: 今日から90日分と、曜日で難しさを変え始める日から90日分が、どれも解けること。
+// 曜日ごとの大きさが決めた範囲にあり、月曜から土曜へ向けて難しくなること
 if (want('daily')) {
-  const from = Math.floor(Date.now() / 86400000);
-  for (let d = from; d < from + 90; d++) {
-    const id = ['tile', 'park', 'water', 'line'][d % 4], set = G.GAMES.find(g => g.id === id).daily(d * 101);
-    if (id === 'tile') checkTile(`daily ${d}`, set);
-    if (id === 'line') checkLine(`daily ${d}`, set);
-    if (id === 'water') report(`daily ${d}`, set.par > 0, `色水 ${set.par}手`);
-    if (id === 'park') report(`daily ${d}`, G.makeParkLevel(set).cars.length >= 14, `駐車場 ${G.makeParkLevel(set).cars.length}台`);
+  const main = read('main.js'), HARD = JSON.parse(main.match(/DAY_HARD = (\[[^\]]+\])/)[1]), WEEK_DAY = Date.parse(main.match(/WEEK_DAY = '([^']+)'/)[1]) / 86400000;
+  const now = Math.floor(Date.now() / 86400000), days = new Set([now, WEEK_DAY].flatMap(from => Array.from({ length: 90 }, (_, i) => from + i)));
+  const size = {}; // ゲームごとの、難しさ0〜5の大きさ（枚数、台数、色の数、マスの数）
+  report('曜日の難しさ', HARD.length === 7 && HARD.slice(1).every((h, i) => h === i), `日月火水木金土 ${HARD}`);
+  for (const d of [...days].sort((a, b) => a - b)) {
+    const id = ['tile', 'park', 'water', 'line'][d % 4], hard = d >= WEEK_DAY ? HARD[(d + 4) % 7] : undefined, set = G.GAMES.find(g => g.id === id).daily(d * 101, hard);
+    const name = `daily ${d}${hard === undefined ? '' : ` 難しさ${hard}`}`;
+    let big;
+    if (id === 'tile') { checkTile(name, set); big = set.triples * 3; }
+    if (id === 'line') { checkLine(name, set); big = set.w * set.h; }
+    if (id === 'water') { report(name, set.par > 0, `色水 ${set.colors}色 ${set.par}手`); big = set.colors; }
+    if (id === 'park') { const { w, h, cars } = G.makeParkLevel(set); big = cars.length; let left = cars; for (let go; (go = left.filter(c => !G.lookAhead(c, left, w, h).hit)).length;) left = left.filter(c => !go.includes(c)); report(name, !left.length && (hard !== undefined || big >= 14), `駐車場 ${big}台`); }
+    if (hard !== undefined) ((size[id] ||= [])[hard] ||= []).push(big);
   }
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  for (const [id, by] of Object.entries(size)) { const m = by.map(mean); report(`曜日 ${id}`, m.length === 6 && m.every((v, i) => !i || v >= m[i - 1]) && m[5] > m[0], `難しさ0〜5の大きさ ${m.map(v => v.toFixed(1)).join(' ')}`); }
 }
 
 // 駐車場: 出せる車から出していけば全部なくなること。車が重ならず、最初から出せる車ばかりでもないこと

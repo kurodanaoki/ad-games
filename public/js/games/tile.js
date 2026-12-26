@@ -92,6 +92,28 @@ function solveTile(left, aside, tray, ms = 150) {
   return search() ? path : null;
 }
 
+// 手元の枚数と、いま取れる枚数を見て選ぶ人に plays 回遊ばせ、勝てた割合（%）を返す
+function carefulRate(tiles, plays) {
+  const random = makeRandom(77), under = tiles.map(t => tiles.flatMap((o, i) => (covers(t, o) ? [i] : []))), cover = tiles.map(t => tiles.filter(o => covers(o, t)).length);
+  let wins = 0;
+  for (let n = 0; n < plays; n++) {
+    const above = [...cover], held = Array(TILE_ART.length).fill(0);
+    let free = tiles.flatMap((_, i) => (above[i] ? [] : [i])), size = 0;
+    while (free.length && size < TRAY) {
+      const see = Array(TILE_ART.length).fill(0);
+      free.forEach(i => { see[tiles[i].kind]++; });
+      let pick = 0, top = -1;
+      for (const i of free) { const k = tiles[i].kind, v = (held[k] === 2 ? 100 : 0) + (held[k] + see[k] >= 3 ? 50 : 0) + held[k] * 10 + see[k] + random() * 2; if (v > top) { top = v; pick = i; } }
+      free = free.filter(i => i !== pick);
+      for (const i of under[pick]) if (!--above[i]) free.push(i);
+      const k = tiles[pick].kind;
+      if (held[k] === 2) { held[k] = 0; size -= 2; } else { held[k]++; size++; }
+    }
+    if (!free.length && size < TRAY) wins++;
+  }
+  return wins / plays * 100;
+}
+
 // 札の絵。40×40の中に描く
 const berry = (x, y, r, c, e) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${e}" stroke-width="1.6"/><circle cx="${x - r * .35}" cy="${y - r * .35}" r="${r * .24}" fill="#fff" opacity=".85"/>`;
 const TILE_ART = [
@@ -109,96 +131,185 @@ const TILE_ART = [
   '<path d="M20 3l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z" fill="#ffce2b" stroke="#c07a00" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 9l-3 7-6 1" stroke="#fff3b0" stroke-width="2.4" stroke-linecap="round" fill="none"/>',
 ];
 const tileFace = k => `<svg viewBox="0 0 40 40" aria-hidden="true">${TILE_ART[k]}</svg>`;
+const KIND_COLORS = ['#f2384a', '#7cc940', '#ff9a26', '#9a5fe4', '#e0233f', '#ff4f5b', '#ffd93b', '#e8453c', '#ff8b2b', '#ff8fb8', '#4dbb50', '#ffce2b']; // はじける粒の色
 const TILE_NAMES = ['いちご', '青りんご', 'みかん', 'ぶどう', 'さくらんぼ', 'すいか', 'バナナ', 'きのこ', 'にんじん', 'ドーナツ', 'クローバー', '星'];
 
 GAMES.push({
   id: 'tile', name: '3つそろえ', about: '重なった札を取って、同じ絵を3枚集める',
   levels: TILE_SETTINGS.length,
-  daily: seed => ({ triples: 16, kinds: 9, layers: 4, open: 3, seed }),
+  // hard は曜日で決まる難しさ（0〜5）。よく考えて取る人が勝てる割合が、目安に入る種を探す
+  daily(seed, hard) {
+    if (hard === undefined) return { triples: 16, kinds: 9, layers: 4, open: 3, seed };
+    const [triples, kinds, layers, low, high] = [[10, 7, 3, 90, 100], [11, 7, 3, 85, 100], [12, 8, 3, 75, 95], [13, 8, 4, 65, 90], [15, 9, 4, 55, 80], [16, 10, 4, 40, 65]][hard];
+    let best = null;
+    for (let i = 0; i < 12; i++) {
+      const set = { triples, kinds, layers, open: 3, seed: seed + i }, rate = carefulRate(makeTileLevel(set).tiles, 40);
+      const off = Math.max(low - rate, rate - high, 0);
+      if (!best || off < best.off) best = { off, set };
+      if (!off) break;
+    }
+    return best.set;
+  },
   art: `<rect width="200" height="200" fill="#8fd9f7"/><path d="M0 74q60-34 110-8t90-12v146H0z" fill="#a5dc7c"/><path d="M0 128q90-30 200 0v72H0z" fill="#7cc65b"/>` + [[24, 46, 6], [128, 46, 3], [50, 96, 2], [104, 96, 7], [76, 30, 9], [22, 144, 0], [76, 144, 0], [130, 144, 0]].map(([x, y, k]) =>
     `<g transform="translate(${x} ${y})"><rect y="7" width="48" height="48" rx="10" fill="#7d9a5a"/><rect y="4" width="48" height="48" rx="10" fill="#d9d2b4"/><rect width="48" height="48" rx="10" fill="#fffdf4"/><g transform="translate(5 5) scale(.95)">${TILE_ART[k]}</g></g>`).join(''),
 
   start(stage, level, api) {
     const set = typeof level === 'object' ? level : TILE_SETTINGS[level];
     const { tiles, order } = makeTileLevel(set);
-    let left = [...tiles], tray = [], aside = [], over = false, timer = 0, helps = 0, undos = 3, canSet = true;
+    let left = [...tiles], tray = [], aside = [], over = false, helps = 0, undos = 3, canSet = true;
     let last = null; // 直前に取った札。そろって消えた後は戻せない
     let way = order.map(id => tiles[id]); // ヒントで示す、取り切れる順番。違う札を取ったら、次のヒントで探し直す
+    const history = [], timers = [];
+    const later = (work, ms) => { const id = setTimeout(work, ms); timers.push(id); return id; };
     stage.className = 'tiles';
-    stage.innerHTML = '<div class="pile"></div><div class="aside"></div><div class="tray" role="group" aria-label="手元の札"></div><div class="tools"><button type="button" class="tool" data-t="undo"></button><button type="button" class="tool" data-t="aside"></button></div>';
-    const [pile, asideBox, trayBox, tools] = stage.children;
+    stage.innerHTML = '<div class="pile"></div><div class="aside"></div><div class="tray" role="group" aria-label="手元の札"></div>';
+    const [pile, asideBox, trayBox] = stage.children;
+    trayBox.innerHTML = '<span></span>'.repeat(TRAY);
+    const undo = api.tool('undo', '1枚戻す', stepBack), put = api.tool('aside', '3枚よける', setAside);
+    for (const b of [undo, put]) b.append(document.createElement('em')); // 残りの回数
+    undo.dataset.t = 'undo'; put.dataset.t = 'aside';
 
     // 札のない上下を切り取り、手元の枠までの距離を縮める
     const top = Math.min(...tiles.map(t => t.y)), rows = Math.max(...tiles.map(t => t.y)) + 2 - top;
     pile.style.aspectRatio = `${TILE_W} / ${rows + 0.6}`;
     stage.style.setProperty('--shape', TILE_W / (rows + 0.6));
 
-    function render(hint) {
-      pile.innerHTML = left.map(t => {
-        const free = isFree(t, left);
-        return `<button type="button" class="tile ${hint === t.id ? 'hint' : ''}" data-id="${t.id}" ${free ? '' : 'disabled'} aria-label="${TILE_NAMES[t.kind]}" style="left:${t.x / TILE_W * 100}%;top:${(t.y - top) / (rows + 0.6) * 100}%;z-index:${t.z + 1}">${tileFace(t.kind)}</button>`;
-      }).join('');
-      asideBox.innerHTML = aside.map(t => `<button type="button" class="tile ${hint === t.id ? 'hint' : ''}" data-id="${t.id}" aria-label="よけた札 ${TILE_NAMES[t.kind]}">${tileFace(t.kind)}</button>`).join('');
-      trayBox.innerHTML = Array.from({ length: TRAY }, (_, i) => `<span class="${tray[i] ? 'tile' : ''}" ${tray[i] ? `role="img" aria-label="${TILE_NAMES[tray[i].kind]}"` : ''}>${tray[i] ? tileFace(tray[i].kind) : ''}</span>`).join('');
-      tools.children[0].innerHTML = ICON.undo + `<small>1枚戻す</small><em>${undos}</em>`;
-      tools.children[0].disabled = !last || !undos || over;
-      tools.children[1].innerHTML = ICON.aside + `<small>3枚よける</small><em>${canSet ? 1 : 0}</em>`;
-      tools.children[1].disabled = !canSet || tray.length < 3 || over;
-      for (const b of tools.children) b.classList.remove('hint');
-      api.status(`残り${left.length + aside.length}枚。手元は${TRAY}枚になると失敗です。`);
+    // 札1枚につきボタンを1つ作り、盤、手元、よけた段の間をそのまま動かす。作り直さないので、動きがつながって見える
+    const face = tiles.map(t => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'tile'; b.dataset.id = t.id; b.innerHTML = tileFace(t.kind);
+      b.style.cssText = `left:${t.x / TILE_W * 100}%;top:${(t.y - top) / (rows + 0.6) * 100}%;z-index:${t.z + 1};--z:${t.z}`;
+      return b;
+    });
+    if (!calm()) { pile.classList.add('deal'); later(() => pile.classList.remove('deal'), 700); }
+
+    let matched = []; // 3枚そろって、消えるのを待っている札
+    // いまの答えに画面を合わせる。場所が変わった札は、前の場所から飛ばす
+    function render(hint, moving) {
+      const shown = [...tray];
+      if (matched.length) shown.splice(matched.at, 0, ...matched);
+      const place = [...left.map(t => [t, pile]), ...aside.map(t => [t, asideBox]), ...shown.map((t, i) => [t, trayBox.children[i]])];
+      const jumps = [];
+      for (const [t, box] of place) {
+        const b = face[t.id], off = box === pile ? !isFree(t, left) : box !== asideBox;
+        if (b.parentNode !== box) { if (b.isConnected) jumps.push([t, b, b.getBoundingClientRect()]); }
+        if (b.disabled !== off) b.disabled = off;
+        b.classList.toggle('hint', hint === t.id);
+        const name = (box === asideBox ? 'よけた札 ' : '') + TILE_NAMES[t.kind];
+        if (b.getAttribute('aria-label') !== name) b.setAttribute('aria-label', name);
+      }
+      for (const [t, box] of place) if (face[t.id].parentNode !== box) box.append(face[t.id]);
+      for (const [t, b, from] of jumps) fly(b, from, moving === t ? { ms: 200, arc: 26, grow: .12 } : { ms: 130, arc: 0 });
+      face.forEach((b, i) => { if (b.isConnected && !place.some(([t]) => t.id === i)) b.remove(); });
+      const n = shown.length;
+      trayBox.className = 'tray' + (n >= 6 ? ' full' : n === 5 ? ' near' : '');
+      undo.querySelector('em').textContent = undos; undo.disabled = !last || !undos || over;
+      put.querySelector('em').textContent = canSet ? 1 : 0; put.disabled = !canSet || tray.length < 3 || over;
+      undo.classList.remove('hint'); put.classList.remove('hint');
+      const rest = left.length + aside.length;
+      if (level !== 0 || rest < tiles.length) api.meter(['残り', rest, '枚'], [helps ? `助け${helps}回` : '助けなし'], 1 - (rest + tray.length) / tiles.length);
     }
+    // そろった3枚を、真ん中に寄せてはじけさせる。次の札が押されたら、待たずに片づける
+    function clear() {
+      if (!matched.length) return;
+      const list = matched.map(t => face[t.id]), kind = matched[0].kind; clearTimeout(matched.timer); matched = [];
+      const spots = list.map(b => b.getBoundingClientRect()), [x, y] = [spots[1].x + spots[1].width / 2, spots[1].y + spots[1].height / 2];
+      if (!calm()) list.forEach((b, i) => {
+        const c = b.cloneNode(true); c.className = 'tile gone'; c.removeAttribute('data-id'); c.setAttribute('aria-hidden', 'true');
+        c.style.cssText = `position:fixed;left:${spots[i].x}px;top:${spots[i].y}px;width:${spots[i].width}px;height:${spots[i].height}px`;
+        document.body.append(c);
+        c.animate([{ transform: 'none' }, { transform: `translate(${(1 - i) * spots[0].width * 1.02}px,-6px) scale(1.12)`, offset: .55 }, { transform: `translate(${(1 - i) * spots[0].width * 1.02}px,-6px) scale(0)` }], { duration: 210, easing: 'ease-in' }).onfinish = () => {
+          c.remove();
+          if (i === 1) { ring(x, y - 6, '#fff', 46); burst(x, y - 6, { n: 18, colors: [KIND_COLORS[kind], '#fff', '#ffe27a'], speed: 280, size: 7, life: .5 }); }
+        };
+      });
+      sound('match', scale(Math.min(9, pairs++)));
+      render();
+    }
+    let pairs = 0;
 
     function take(tile) {
       if (over || !tile) return;
+      clear();
+      history.push({ left, tray, aside, way });
       const from = aside.includes(tile) ? 'aside' : 'left';
       if (from === 'aside') aside = aside.filter(t => t !== tile); else left = left.filter(t => t !== tile);
       const before = way;
       way = way?.[0] === tile ? way.slice(1) : null;
       // 同じ絵の隣に入れると、そろい具合が見やすい
       const at = tray.findLastIndex(t => t.kind === tile.kind);
-      tray.splice(at < 0 ? tray.length : at + 1, 0, tile);
+      tray = at < 0 ? [...tray, tile] : [...tray.slice(0, at + 1), tile, ...tray.slice(at + 1)];
       last = { tile, from, way: before };
-      if (tray.filter(t => t.kind === tile.kind).length === 3) { tray = tray.filter(t => t.kind !== tile.kind); last = null; sound('good'); }
-      else sound('tap');
+      api.moved();
+      const same = tray.filter(t => t.kind === tile.kind);
+      sound('tap', [1, 1.2, 1.45][same.length - 1]);
+      if (same.length === 3) {
+        // 判定はここで済ませる。3枚並んだ所を見せてから消す
+        const spot = tray.indexOf(same[0]);
+        tray = tray.filter(t => t.kind !== tile.kind); last = null;
+        matched = same; matched.at = spot;
+        render(null, tile);
+        if (calm()) clear(); else matched.timer = later(clear, 320);
+      } else render(null, tile);
       if (!left.length && !aside.length && !tray.length) {
         over = true;
-        timer = setTimeout(() => api.win(helps ? `助けを${helps}回使って全部そろえました。` : '助けなしで全部そろえました。', helps === 0 ? 3 : helps === 1 ? 2 : 1), 350);
+        later(() => api.win(helps ? `助けを${helps}回使って全部そろえました。` : '助けなしで全部そろえました。', helps === 0 ? 3 : helps === 1 ? 2 : 1), calm() ? 350 : 850);
       } else if (tray.length >= TRAY) {
-        over = true;
-        timer = setTimeout(() => api.lose('手元がいっぱいになりました。集めかけの絵を増やしすぎないのがこつです。'), 500);
+        over = true; render();
+        let found;
+        later(() => { trayBox.classList.add('lost'); jolt(trayBox, 7, 0, 300); sound('bump'); }, calm() ? 0 : 230);
+        later(() => { found = backTo(); }, calm() ? 0 : 560); // 探す間は画面が止まるので、揺れが収まってから
+        later(() => api.lose('手元がいっぱいになりました。', { show: trayBox, steps: found.steps, back() {
+          ({ left, tray, aside } = found.state); way = found.way; history.length -= found.steps;
+          over = false; last = null; render();
+        } }), calm() ? 500 : 850);
       }
-      render();
+    }
+    // 負けたときに戻る所。取り切れる順番が残っている、一番近い手を探す。時間内に見つからなければ1手前
+    function backTo() {
+      const stopAt = performance.now() + 240;
+      for (let steps = 1; steps <= Math.min(15, history.length) && performance.now() < stopAt; steps++) {
+        const state = history.at(-steps), found = solveTile(state.left, state.aside, state.tray, 30);
+        if (found) return { steps, state, way: found };
+      }
+      return { steps: 1, state: history.at(-1), way: null };
     }
     const byId = b => b && [...left, ...aside].find(t => t.id === Number(b.dataset.id));
     pile.onclick = asideBox.onclick = e => {
       const btn = e.target.closest('button');
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
       const at = btn.getBoundingClientRect();
       take(byId(btn));
       focusNear(stage, at);
     };
-    tools.children[0].onclick = () => {
-      if (!last || !undos) return;
-      tray = tray.filter(t => t !== last.tile);
-      if (last.from === 'aside') aside.push(last.tile); else left.push(last.tile);
-      way = last.way; last = null; undos--; helps++;
-      render();
-    };
-    tools.children[1].onclick = () => {
-      if (!canSet || tray.length < 3) return;
-      aside = tray.splice(0, 3); canSet = false; last = way = null; helps++;
-      render();
-    };
-    // ヒント: 取り切れる順番の、次の札を光らせる。順番がないときは星を減らさず、立て直す道具を光らせる
+    function stepBack() {
+      if (!last || !undos || over) return;
+      const { tile } = last;
+      tray = tray.filter(t => t !== tile);
+      if (last.from === 'aside') aside = [...aside, tile]; else left = [...left, tile];
+      way = last.way; last = null; undos--; helps++; history.pop();
+      sound('lift', .8); render(null, tile);
+    }
+    function setAside() {
+      if (!canSet || tray.length < 3 || over) return;
+      clear();
+      aside = tray.slice(0, 3); tray = tray.slice(3); canSet = false; last = way = null; helps++;
+      sound('lift'); render(null, aside[1]);
+    }
+    // ヒント: 取り切れる順番の、次の札を指す。順番がないときは星を減らさず、立て直す道具を光らせる
     api.onHint(() => {
       if (over) return;
+      clear();
       way = way || solveTile(left, aside, tray);
-      if (way) { helps++; render(way[0].id); return; }
-      const can = [...tools.children].filter(b => !b.disabled && b.dataset.t);
-      can.forEach(b => b.classList.add('hint'));
-      api.status('ここから取り切れる順番が見つかりません。' + (can.length ? can.map(b => `「${b.querySelector('small').textContent}」`).join('か') + 'を使いましょう。' : '「やり直す」を押しましょう。'));
+      if (way) { helps++; render(way[0].id); api.point([face[way[0].id]]); return; }
+      const can = [undo, put].filter(b => !b.disabled);
+      render(); can.forEach(b => b.classList.add('hint'));
+      api.status('取り切れる順番が見つかりません。' + (can.length ? can.map(b => `「${b.querySelector('small').textContent}」`).join('か') + 'で立て直せます。' : '「やり直す」を押してください。'));
     });
+    // 遊び方: 次にそろう3枚を順に指す
+    api.guide(() => { if (over || !way) return null; const free = way.filter(t => aside.includes(t) || isFree(t, left)), k = way[0].kind; return free.filter(t => t.kind === k).slice(0, 3).map(t => face[t.id]); });
+    if (level === 0) api.status('同じ絵を3枚取ると消えます。手元が7枚になると失敗です。');
     render();
-    return () => clearTimeout(timer);
+    return () => timers.forEach(clearTimeout);
   },
 });
