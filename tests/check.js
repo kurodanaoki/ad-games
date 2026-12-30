@@ -43,8 +43,8 @@ if (want('pin')) G.PIN_LEVELS.forEach((map, l) => {
   const all = orders([...Array(n).keys()]);
   const wins = all.filter(o => playPins(map, o, 1) === 'win');
   const sure = wins.filter(o => [2, 3, 4, 5, 6].every(s => playPins(map, o, s) === 'win'));
-  // 星3つは、乱数を変えても取れる順番がある枚数にする
-  const three = G.PIN_STARS[l], star = sure.find(o => [1, 2, 3, 4].every(s => pinGold(map, o, s) >= three));
+  // 星3つは、乱数を20通り変えても必ず取れる順番がある枚数にする（4通りでは、3割は運で届かない面を見逃した）
+  const three = G.PIN_STARS[l], star = sure.find(o => Array.from({ length: 20 }, (_, i) => i + 1).every(s => pinGold(map, o, s) >= three));
   const ok = sure.length > 0 && (l === 0 || wins.length < all.length) && star && three >= new G.PinSim(map).need;
   report(`pin ${l + 1}`, ok, `勝てる順番 ${wins.length}/${all.length} (安定 ${sure.length}) 例 ${sure[0]} 星3つ(${three}枚)の順番 ${star}`);
 });

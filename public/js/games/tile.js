@@ -156,7 +156,7 @@ GAMES.push({
   start(stage, level, api) {
     const set = typeof level === 'object' ? level : TILE_SETTINGS[level];
     const { tiles, order } = makeTileLevel(set);
-    let left = [...tiles], tray = [], aside = [], over = false, helps = 0, undos = 3, canSet = true;
+    let left = [...tiles], tray = [], aside = [], over = false, helps = 0, undos = 3, canSet = true, told = null; // told: ヒントで教えた札
     let last = null; // 直前に取った札。そろって消えた後は戻せない
     let way = order.map(id => tiles[id]); // ヒントで示す、取り切れる順番。違う札を取ったら、次のヒントで探し直す
     const history = [], timers = [];
@@ -207,7 +207,7 @@ GAMES.push({
       put.querySelector('em').textContent = canSet ? 1 : 0; put.disabled = !canSet || tray.length < 3 || over;
       undo.classList.remove('hint'); put.classList.remove('hint');
       const rest = left.length + aside.length;
-      if (level !== 0 || rest < tiles.length) api.meter(['残り', rest, '枚'], [helps ? `助け${helps}回` : '助けなし'], 1 - (rest + tray.length) / tiles.length);
+      if (level !== 0 || rest < tiles.length) api.meter(['残り', rest, '枚'], helps ? `助け${helps}回` : ['助けなし'], 1 - (rest + tray.length) / tiles.length);
     }
     // そろった3枚を、真ん中に寄せてはじけさせる。次の札が押されたら、待たずに片づける
     function clear() {
@@ -253,7 +253,7 @@ GAMES.push({
       } else render(null, tile);
       if (!left.length && !aside.length && !tray.length) {
         over = true;
-        later(() => api.win(helps ? `助けを${helps}回使って全部そろえました。` : '助けなしで全部そろえました。', helps === 0 ? 3 : helps === 1 ? 2 : 1), calm() ? 350 : 850);
+        api.win(helps ? `助けを${helps}回使って全部そろえました。` : '助けなしで全部そろえました。', helps === 0 ? 3 : helps === 1 ? 2 : 1, { after: calm() ? 350 : 850 });
       } else if (tray.length >= TRAY) {
         over = true; render();
         let found;
@@ -301,7 +301,11 @@ GAMES.push({
       if (over) return;
       clear();
       way = way || solveTile(left, aside, tray);
-      if (way) { helps++; render(way[0].id); api.point([face[way[0].id]]); return; }
+      if (way) {
+        if (told !== way[0]) helps++; // 取る前にもう一度押しても、同じ札なら1回と数える
+        told = way[0]; render(told.id); api.point([face[told.id]]);
+        return;
+      }
       const can = [undo, put].filter(b => !b.disabled);
       render(); can.forEach(b => b.classList.add('hint'));
       api.status('取り切れる順番が見つかりません。' + (can.length ? can.map(b => `「${b.querySelector('small').textContent}」`).join('か') + 'で立て直せます。' : '「やり直す」を押してください。'));

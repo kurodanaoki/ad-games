@@ -72,7 +72,8 @@ GAMES.push({
     let count = data.start, x = 0, target = 0, distance = 0, running = false, finished = false, bossLeft = data.boss, fight = 0;
     let time = 0, over = 0, clash = null, fighting = 0, bigger = 0, glow = 0, seen = count, lastPop = 0; // seen: 札に出ている、数え上げ中の人数
     // z は主人公からの距離。並べた順に奥へ置く
-    const rows = data.rows.map((r, i) => ({ ...r, z: 14 + i * GAP }));
+    // foes はいま残っている敵の数。元の enemies は、負けた後の計算に使うので変えない
+    const rows = data.rows.map((r, i) => ({ ...r, foes: r.enemies && [...r.enemies], z: 14 + i * GAP }));
     const bossZ = 14 + rows.length * GAP;
     const chosen = []; // 通ったゲートと敵。負けたときに、どこで損をしたかを言うのに使う
     api.status(level === 10 ? '両側に敵がいたら、少ない方へ。' : level === 12 ? '境目が動くゲートもあります。' : level === 0 ? '指でなぞって、得なゲートへ動かします。' : `ボスは${data.boss}人。それより多く集めます。`);
@@ -105,19 +106,38 @@ GAMES.push({
     // 遊び方: 指を左右になぞる
     api.guide(() => (running ? null : [-.4, .4, -.4].map(k => () => { const r = canvas.getBoundingClientRect(); return [r.x + r.width * (.5 + k * .7), r.y + r.height * .9]; })), { drag: true });
 
-    function text(s, tx, ty, size, color = '#fff') {
-      ctx.font = `900 ${size}px "M PLUS Rounded 1c",sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = size / 5; ctx.strokeStyle = '#1d2140'; ctx.lineJoin = 'round';
-      ctx.strokeText(s, tx, ty); ctx.fillStyle = color; ctx.fillText(s, tx, ty);
+    // 縁取りの文字と、文字の幅を測るのは重い。毎コマやり直すと遅いスマホで引っかかるので、1度だけ大きめ（72px）に描いて使い回す
+    const FONT = 72, labels = new Map(), widths = new Map();
+    const font = size => `900 ${size}px "M PLUS Rounded 1c",sans-serif`;
+    const redo = () => { labels.clear(); widths.clear(); }; // 書体が後から届いたら、描き直す
+    document.fonts?.addEventListener?.('loadingdone', redo);
+    function widthOf(s) {
+      if (!widths.has(s)) { ctx.font = font(FONT); widths.set(s, ctx.measureText(s).width / FONT); }
+      return widths.get(s);
+    }
+    // edge を false にすると、縁取りなし
+    function text(s, tx, ty, size, color = '#fff', edge = true) {
+      const key = s + edge;
+      let c = labels.get(key);
+      if (!c) {
+        c = document.createElement('canvas'); c.width = Math.ceil((widthOf(s) + .5) * FONT); c.height = FONT * 1.6;
+        const g = c.getContext('2d');
+        g.font = font(FONT); g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.lineWidth = FONT / 5; g.strokeStyle = '#1d2140'; g.lineJoin = 'round';
+        if (edge) g.strokeText(s, c.width / 2, c.height / 2);
+        g.fillStyle = color; g.fillText(s, c.width / 2, c.height / 2);
+        labels.set(key, c);
+      }
+      const w = c.width * size / FONT, h = c.height * size / FONT;
+      ctx.drawImage(c, tx - w / 2, ty - h / 2, w, h);
     }
     // 人数の札。群れのすぐ上に出す
     function badge(n, tx, ty, size, color, edge) {
-      ctx.font = `900 ${size}px "M PLUS Rounded 1c",sans-serif`;
-      const w = Math.max(size * 1.7, ctx.measureText(n).width + size), h = size * 1.4;
+      const digits = [...String(n)], long = digits.reduce((sum, d) => sum + widthOf(d), 0) * size, w = Math.max(size * 1.7, long + size), h = size * 1.4;
       ctx.fillStyle = edge; ctx.beginPath(); ctx.roundRect(tx - w / 2, ty - h / 2 + 3, w, h, h / 2); ctx.fill();
       ctx.fillStyle = color; ctx.strokeStyle = '#fff'; ctx.lineWidth = size / 8; ctx.beginPath(); ctx.roundRect(tx - w / 2, ty - h / 2, w, h, h / 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(n, tx, ty + size * .06);
+      let left = tx - long / 2; // 人数は毎コマ変わるので、0〜9の絵を並べる
+      for (const d of digits) { const wide = widthOf(d) * size; text(d, left + wide / 2, ty + size * .06, size, '#fff', false); left += wide; }
     }
 
     // 描く人数。60人までは1人ずつ、そこからは少しずつ増やし、180人で止める。正しい人数は札の数字で示す
@@ -158,14 +178,20 @@ GAMES.push({
     // canvasの中の位置で、粒を出す
     function at(cx, cy) { const r = canvas.getBoundingClientRect(), k = r.width / W; return [r.x + cx * k, r.y + cy * k]; }
 
-    const sky = ctx.createLinearGradient(0, 0, 0, HORIZON), sea = ctx.createLinearGradient(0, HORIZON, 0, H);
-    sky.addColorStop(0, '#4dbcf2'); sky.addColorStop(1, '#d3f2ff'); sea.addColorStop(0, '#5fc8ea'); sea.addColorStop(1, '#1590c8');
+    // 空、雲、島、海は動かないので、最初に1度だけ描いて使い回す
+    const back = document.createElement('canvas'); back.width = canvas.width; back.height = canvas.height;
+    {
+      const g = back.getContext('2d'); g.scale(sharp, sharp);
+      const sky = g.createLinearGradient(0, 0, 0, HORIZON), sea = g.createLinearGradient(0, HORIZON, 0, H);
+      sky.addColorStop(0, '#4dbcf2'); sky.addColorStop(1, '#d3f2ff'); sea.addColorStop(0, '#5fc8ea'); sea.addColorStop(1, '#1590c8');
+      g.fillStyle = sky; g.fillRect(0, 0, W, HORIZON);
+      g.fillStyle = '#fff'; for (const [cx, cy, r] of [[70, 58, 20], [98, 48, 27], [130, 60, 19], [350, 88, 17], [374, 78, 23], [402, 90, 16]]) { g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); }
+      g.fillStyle = '#7fc38a'; g.beginPath(); g.ellipse(90, HORIZON, 90, 22, 0, Math.PI, 0); g.ellipse(400, HORIZON, 70, 32, 0, Math.PI, 0); g.fill();
+      g.fillStyle = sea; g.fillRect(0, HORIZON, W, H);
+    }
     // 海の上の橋。左右の縁は、紅白を交互に塗ると速さが伝わる
     function drawRoad() {
-      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, HORIZON);
-      ctx.fillStyle = '#fff'; for (const [cx, cy, r] of [[70, 58, 20], [98, 48, 27], [130, 60, 19], [350, 88, 17], [374, 78, 23], [402, 90, 16]]) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); }
-      ctx.fillStyle = '#7fc38a'; ctx.beginPath(); ctx.ellipse(90, HORIZON, 90, 22, 0, Math.PI, 0); ctx.ellipse(400, HORIZON, 70, 32, 0, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = sea; ctx.fillRect(0, HORIZON, W, H);
+      ctx.drawImage(back, 0, 0, W, H);
       const strip = (l, r2, z0, z1) => { const a = project(l, z0), b2 = project(r2, z0), c = project(r2, z1), d = project(l, z1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b2.x, b2.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.fill(); };
       ctx.fillStyle = '#eef1f7'; strip(-1.08, 1.08, 80, -2.2);
       for (let z = 60 - distance % 6, i = 0; z > -2.2; z -= 3, i++) {
@@ -182,7 +208,7 @@ GAMES.push({
     function drawRow(r, z, near, dt) {
       if (r.enemies) {
         r.groups.forEach((g, i) => {
-          const n = r.enemies[i];
+          const n = r.foes[i];
           if (!n) return;
           const p = g.draw(i ? 0.5 : -0.5, z, dt);
           ctx.globalAlpha = near ? 1 : .55; badge(n, p.x, p.top - 15 * p.k - 6, Math.max(15, 27 * p.k), '#e8372c', '#8e160f'); ctx.globalAlpha = 1;
@@ -215,17 +241,16 @@ GAMES.push({
     // どの段を反対にしていれば一番得だったか。その後は同じ通り方をしたとして数える
     function regret() {
       let best = null;
-      const total = skip => chosen.reduce((c, s, i) => { const k = i === skip ? 1 - s : s, r = rows[i]; return r.gates ? applyGate(c, r.gates[k]) : Math.max(0, c - r.enemies[k]); }, data.start);
+      const total = skip => chosen.reduce((c, s, i) => { const k = i === skip ? 1 - s : s, r = rows[i]; return !c ? 0 : r.gates ? applyGate(c, r.gates[k]) : Math.max(0, c - r.enemies[k]); }, data.start);
       chosen.forEach((s, i) => { const n = total(i); if (rows[i].gates && (!best || n > best.n)) best = { n, i, op: rows[i].gates[1 - s] }; });
       const met = total(-1);
       if (!best || best.n <= met) return '';
       const nth = rows.slice(0, best.i + 1).filter(r => r.gates).length;
-      return `${nth}番目のゲートで${best.op.replace('-', '−')}を選んでいれば、${best.n > data.boss ? '勝てました。' : `あと${best.n - met}人多くなりました。`}`;
+      return `${nth}番目のゲートで${best.op.replace('-', '−')}を選んでいれば、${best.n > data.boss && chosen.length === rows.length ? '勝てました。' : `あと${best.n - met}人多くなりました。`}`;
     }
     function end(win, text2, stars) {
       finished = true;
-      if (win) over = .01;
-      timer = setTimeout(() => { if (win) api.win(text2, stars); else api.lose(text2, { show: canvas }); }, calm() ? 0 : win ? 900 : 650);
+      if (win) { over = .01; api.win(text2, stars, { after: calm() ? 0 : 900 }); } else timer = setTimeout(() => api.lose(text2, { show: canvas }), calm() ? 0 : 650);
     }
     let timer = 0;
 
@@ -237,7 +262,7 @@ GAMES.push({
         const lost = Math.min(c.start, Math.floor(c.n * c.t)), foes = c.n - Math.floor(c.n * c.t);
         const p = project(c.side ? .5 : -.5, 1);
         popAt(p, team.set(c.start - lost), BLUE, 1.1); popAt(p, c.row.groups[c.side].set(foes), PINK, .8);
-        count = c.start - lost; c.row.enemies[c.side] = foes;
+        count = c.start - lost; c.row.foes[c.side] = foes;
         distance += data.speed * dt * .12;
         if (c.t < 1) return;
         clash = null;
@@ -305,6 +330,6 @@ GAMES.push({
       if (count > 0) badge(Math.round(seen), p.x, fighting ? p.y + 30 : p.top - 24, 28 * (1 + bigger * .35), '#1668c9', '#0c3f80');
       if (!running && !finished) text('触ってスタート', W / 2, 330, 34, '#ffd02e');
     });
-    return () => { stop(); clearTimeout(timer); removeEventListener('keydown', onKey); };
+    return () => { stop(); clearTimeout(timer); removeEventListener('keydown', onKey); document.fonts?.removeEventListener?.('loadingdone', redo); };
   },
 });

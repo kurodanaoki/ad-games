@@ -91,7 +91,7 @@ GAMES.push({
 
   start(stage, level, api) {
     const { w, h, cars: all } = makeParkLevel(level);
-    let cars = [...all], lives = PARK_LIVES, over = false, hinted = false, chain = 0, lastOut = 0;
+    let cars = [...all], lives = PARK_LIVES, hits = 0, over = false, hinted = false, chain = 0, lastOut = 0;
     const timers = [];
     const later = (work, ms) => timers.push(setTimeout(work, ms));
     stage.className = 'park';
@@ -150,10 +150,10 @@ GAMES.push({
         for (const [i, at] of (end ? [.3, .9, 1.8, 3, 4.4] : [.4, 1.5]).entries()) later(() => dust(car, at, end ? 7 : 4), ms * (.3 + i * .1));
         later(() => btn.remove(), ms);
         tell();
-        if (end) { over = true; later(() => { sound('match', 1.2); burst(...mid(lot), { n: 26, colors: ['#ffe27a', '#fff'], kind: 'star', speed: 420, size: 14, life: .7, fall: 0 }); }, 520); later(() => api.win(`${all.length}台、全部出せました。`, Math.max(1, lives - (hinted ? 1 : 0))), 1050); }
+        if (end) { over = true; later(() => { sound('match', 1.2); burst(...mid(lot), { n: 26, colors: ['#ffe27a', '#fff'], kind: 'star', speed: 420, size: 14, life: .7, fall: 0 }); }, 520); api.win(`${all.length}台、全部出せました。${hits ? `${hits}回ぶつかりました。` : ''}`, Math.max(1, lives - hinted), { after: 1050, hinted: hinted && lives > 1 }); }
         return;
       }
-      lives--; chain = 0;
+      lives--; hits++; chain = 0;
       const reach = 110 + free * 45, other = lot.querySelector(`[data-id="${hit.id}"]`), [dx, dy] = PARK_DIRS[car.dir];
       if (!calm()) btn.animate([{ transform: go(car, 0), easing: 'ease-in' }, { transform: go(car, free + .14), offset: .38 }, { transform: go(car, free + .14), offset: .5, easing: 'ease-out' }, { transform: go(car, -.06), offset: .9 }, { transform: go(car, 0) }], { duration: reach / .38 });
       if (free) sound('go', .8);

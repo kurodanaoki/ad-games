@@ -275,8 +275,8 @@ const PIN_LEVELS = [
 #....HH.####
 ############`];
 
-// 星3つに必要な、届いた金貨の枚数。面ごとに一番よく届く順番の9割ほど（tests/check.js で届くことを確かめる）
-const PIN_STARS = [115, 110, 115, 145, 65, 115, 85, 130, 105, 65, 85, 215, 110, 64, 120, 215, 145, 75, 48, 85];
+// 星3つに必要な、届いた金貨の枚数。面ごとに一番よく届く順番の9割ほど。金貨の跳ね方で枚数が揺れる面は、運で星が減らないよう、一番少ないときに合わせる（tests/check.js で確かめる）
+const PIN_STARS = [115, 110, 115, 145, 57, 115, 85, 130, 105, 65, 85, 215, 110, 64, 120, 215, 145, 75, 40, 85];
 
 const CELL = 4; // 地図の1文字を 4×4 マスに広げる
 const STEPS = 80; // 1秒に進める回数。画面の速さが違っても、流れる速さは同じになる。これより速いと、流れる所が見えない
@@ -664,6 +664,7 @@ GAMES.push({
       lava: '主人公が溶岩に触れました。', monster: '敵が主人公の上に落ちました。',
       wait: '金貨が届きませんでした。',
     };
+    const stars = () => (sim.collected >= three ? 3 : sim.collected >= (sim.need + three) / 2 ? 2 : 1);
     let budget = 0;
     const stop = loop(dt => {
       time += dt;
@@ -672,6 +673,7 @@ GAMES.push({
       while (budget >= 1) {
         const before = sim.result;
         sim.step(); budget--;
+        if (!before && sim.result === 'win') api.keep(stars()); // 残りの金貨が届くのを待つ間に「戻る」を押しても、記録が残るように
         if (!before && sim.result && sim.result !== 'win') { if (sim.spot && !calm()) { freeze = .14; flash = 1; budget = 0; jolt(canvas, 7, 4, 280); } sound('bump'); }
       }
       react();
@@ -679,8 +681,7 @@ GAMES.push({
       if (finished || !sim.settled()) return;
       finished = true;
       if (sim.result !== 'win') { api.lose(sim.result === 'gold' ? `金貨が足りなくなりました。${sim.need}枚いります。` : messages[sim.result], { show: canvas }); return; }
-      const got = sim.collected, stars = got >= three ? 3 : got >= (sim.need + three) / 2 ? 2 : 1;
-      api.win(`金貨が${got}枚届きました。${stars < 3 ? `${three}枚以上で星3つです。` : ''}`, stars);
+      api.win(`金貨が${sim.collected}枚届きました。${stars() < 3 ? `${three}枚以上で星3つです。` : ''}`, stars());
     });
     return stop;
   },

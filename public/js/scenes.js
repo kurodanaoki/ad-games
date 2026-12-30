@@ -28,11 +28,17 @@ const SCENES = {
 };
 
 // 横に広い画面用の景色。同じ絵を左右に裏返しながら並べるので、つなぎ目が合う。月のように1つだけのもの（class="one"）は、真ん中の1枚だけに残す
+// 1枚ずつ仕上げて並べると、つなぎ目に下の色がにじんで線が出る。空を全部並べる → 雲を全部並べる、の順に、部品ごとに少し重ねて敷く
 function wideScene(svg, W) {
-  const [, defs, body] = svg.match(/<defs>(.*?)<\/defs>([\s\S]*)<\/svg>$/), one = /<g class="one">.*?<\/g>/g;
-  const rest = body.replace(one, ''), left = (W - 400) / 2, side = Math.ceil(left / 400);
-  const copies = Array.from({ length: side * 2 + 1 }, (_, i) => { const n = i - side, x = left + n * 400; return `<g transform="${n % 2 ? `translate(${x + 400} 0) scale(-1 1)` : `translate(${x} 0)`}">${rest}</g>`; }).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 800" preserveAspectRatio="xMidYMax slice"><defs>${defs}</defs>${copies}<g transform="translate(${left * 1.6} 0)">${(body.match(one) || []).join('')}</g></svg>`;
+  const left = (W - 400) / 2, side = Math.ceil(left / 400);
+  const parts = [...new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement.children];
+  const body = parts.map(el => {
+    if (el.tagName === 'defs') return el.outerHTML;
+    if (el.getAttribute('class') === 'one') return `<g transform="translate(${left * 1.6} 0)">${el.outerHTML}</g>`;
+    const opacity = el.getAttribute('opacity') || 1; el.removeAttribute('opacity'); // 透ける部品は、重なった所だけ濃くならないよう、並べてからまとめて透かす
+    return `<g opacity="${opacity}">${Array.from({ length: side * 2 + 1 }, (_, i) => { const n = i - side, x = left + n * 400; return `<g transform="${n % 2 ? `translate(${x + 403} 0) scale(-1.015 1)` : `translate(${x - 3} 0) scale(1.015 1)`}">${el.outerHTML}</g>`; }).join('')}</g>`;
+  }).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 800" preserveAspectRatio="xMidYMax slice">${body}</svg>`;
 }
 
 // 地図の色と、道ばたに置く飾り。[景色の色2つ, 道, 飾りを描く関数]

@@ -12,7 +12,7 @@
 
   // ---------- 記録 ----------
   // 形: { pin: { done: [0, 1], stars: { 0: 3 } }, days: { '2026-12-22': 3 }（今日の1面の日付と星）, sound: true,
-  //       recent: 'pin'（最後に遊んだゲーム） }
+  //       recent: 'pin'（最後に遊んだゲーム）, best: 5（日付ごとの記録がなかった版での、最長の連続日数） }
   const isMap = v => v !== null && typeof v === 'object' && !Array.isArray(v);
   const isStars = n => n === 1 || n === 2 || n === 3;
   // 端末から読む。壊れている所だけを捨て、読める所は残す。知らない項目は、新しい版のものかもしれないので触らない
@@ -24,12 +24,16 @@
       const old = isMap(data[g.id]) ? data[g.id] : {};
       const stars = Object.fromEntries(Object.entries(old.stars || {}).filter(([i, n]) => /^\d+$/.test(i) && isStars(n)));
       const done = [...(Array.isArray(old.done) ? old.done : []), ...Object.keys(stars).map(Number)];
-      data[g.id] = { ...old, done: [...new Set(done)].filter(i => Number.isInteger(i) && i >= 0), stars };
+      const list = [...new Set(done)].filter(i => Number.isInteger(i) && i >= 0);
+      for (const i of list) stars[i] ||= 1; // 星を数え始める前の版でクリアした面。地図では星1つと出るので、合計にも入れる
+      data[g.id] = { ...old, done: list, stars };
     }
+    if (!Number.isInteger(data.best)) delete data.best;
     data.days = Object.fromEntries(Object.entries(isMap(data.days) ? data.days : {}).filter(([key, n]) => isDay(key) && isStars(n)));
     // 前の版は「最後の日と連続日数」だけを持っていた。日付ごとの記録に直す
     if (isMap(data.daily) && isDay(data.daily.last)) {
-      const { last, streak, stars } = data.daily;
+      const { last, streak, best, stars } = data.daily;
+      if (Number.isInteger(best) && best < 999) data.best = Math.max(best, data.best || 0); // 日付の分からない、昔の最長
       for (let i = 0; i < Math.min(streak, 999); i++) {
         const key = keyOfNumber(dayNumber(last) - i);
         data.days[key] = Math.max(data.days[key] || 1, !i && isStars(stars) ? stars : 1);
@@ -65,7 +69,8 @@
   const runFrom = n => { let c = 0; while (save.days[keyOfNumber(n - c)]) c++; return c; }; // その日から前へ、何日続いているか
   // 今日をまだ遊んでいなくても、昨日まで続いていれば途切れていない
   const streak = () => { const n = dayNumber(dayKey()); return runFrom(n) || runFrom(n - 1); };
-  const longest = () => Math.max(0, ...Object.keys(save.days).map(k => runFrom(dayNumber(k))));
+  // 続いた日の、最後の日からだけ数える。毎日から数えると、何年も続けた人の画面が止まる
+  const longest = () => Math.max(save.best || 0, ...Object.keys(save.days).map(dayNumber).filter(n => !save.days[keyOfNumber(n + 1)]).map(runFrom));
 
   const starRow = (n, max = 3) => `<span class="stars" role="img" aria-label="星${n}つ">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
 
@@ -81,8 +86,9 @@
 
   function showHome() {
     leave();
-    game = null; daily = null;
+    game = null; daily = null; shown = null; // カレンダーは、また今月から開く
     show('home');
+    later(refresh, new Date().setHours(24, 0, 1, 0) - Date.now()); // 開いたまま0時を過ぎたら、新しい日の面に変える
     $('unsaved').hidden = kept;
     sure = false; $('clear').textContent = '記録を全部消す'; // 1回目を押したまま離れた人が、次の1回で消してしまわないように
     const all = GAMES.reduce((n, g) => n + got(g), 0), max = GAMES.reduce((n, g) => n + g.levels * 3, 0);
@@ -245,8 +251,18 @@
     $('back').href = daily ? (daily.key === dayKey() ? '#home' : '#calendar') : '#' + game.id;
     $('hint').hidden = true;
     let undone = false; // 負けた後に前の手へ戻ったか。戻れるのは1回だけで、星は2つまでになる
+    const best = daily ? save.days[daily.key] || 0 : save[game.id].stars[level] || 0; // 始める前の星
     // ゲーム側は、ここにある関数だけで外とやり取りする
     const api = {
+      // 記録だけを残す。星は多い方が残る
+      keep(stars) {
+        change(() => {
+          if (daily) { save.days[daily.key] = Math.max(save.days[daily.key] || 0, stars); return; }
+          const r = save[game.id];
+          if (!r.done.includes(level)) r.done.push(level);
+          r.stars[level] = Math.max(r.stars[level] || 0, stars);
+        });
+      },
       // 帯に文を出す。遊び方や、ヒントが見つからないときの知らせ
       status(t) { const box = $('status'); box.className = ''; box.style.removeProperty('--full'); setText(box, t); },
       // 帯に数字を出す。left は [前の字, 数, 後ろの字]、right は右端の文（[星3つの条件] か HTML）、full は進み具合 0〜1
@@ -259,7 +275,8 @@
         if (c.textContent !== after) c.textContent = after;
         if (b.textContent !== String(n)) { b.textContent = n; bump(b, 1.25, 180); }
         if (aim.dataset.now !== say) { aim.dataset.now = say; aim.innerHTML = say; }
-        box.style.setProperty('--full', full);
+        full = full.toFixed(2); // ゲートランは毎コマ呼ぶので、1%動いたときだけ書きかえる
+        if (box.style.getPropertyValue('--full') !== full) box.style.setProperty('--full', full);
       },
       // 下の列に、そのゲームだけの道具を足す
       tool(icon, label, work) {
@@ -274,22 +291,19 @@
       // 1面で、まだクリアしていない人だけに見せる
       guide(f, more) { if (!daily && level === 0 && !save[game.id].done.includes(0)) { guide = f; guide.more = more; teach(700); } },
       moved() { count++; hideHand(); teach(3000); },
-      win(t, stars) {
-        if (undone) stars = Math.min(2, stars);
-        const best = daily ? save.days[daily.key] || 0 : save[game.id].stars[level] || 0;
-        change(() => {
-          if (daily) { save.days[daily.key] = Math.max(save.days[daily.key] || 0, stars); return; }
-          const r = save[game.id];
-          if (!r.done.includes(level)) r.done.push(level);
-          r.stars[level] = Math.max(r.stars[level] || 0, stars);
-        });
-        sound('win');
-        showResult(stars, t, { won: trophies().filter(x => x.n >= x.goal && !had.includes(x.name)).map(x => x.name), best });
+      // 解けたらすぐ呼ぶ。記録はその場で残し、札は after ミリ秒後に出す。動きを見ている間に「戻る」を押しても、記録は消えない
+      // hinted は、ヒントで星を減らしたか
+      win(t, stars, { after = 0, hinted = false } = {}) {
+        if (undone && stars === 3) { stars = 2; t += ' 前の手に戻ったので、星は2つまでです。'; }
+        else if (hinted) t += ' ヒントで星が1つ減りました。';
+        api.keep(stars);
+        const won = trophies().filter(x => x.n >= x.goal && !had.includes(x.name)).map(x => x.name);
+        later(() => { sound('win'); showResult(stars, t, { won, best }); }, after);
       },
       // back は、前の手へ戻す関数。steps は何手前か。show は、札に隠れると困る、負けた原因の要素
       lose(t, { back, steps = 1, show } = {}) {
         sound('lose');
-        showResult(0, t, { show, steps, back: back && !undone ? () => { undone = true; closeResult(); back(); } : null });
+        showResult(0, t, { show, steps, back: back && !undone ? () => { if (undone) return; undone = true; closeResult(); back(); } : null });
       },
     };
     stop = game.start($('stage'), level, api);
@@ -342,7 +356,7 @@
     try {
       if (navigator.share) await navigator.share({ text });
       else { await navigator.clipboard.writeText(text); $('rshare').textContent = 'コピーしました'; }
-    } catch (_) { /* 送るのをやめただけなので、何もしない */ }
+    } catch (e) { if (e.name !== 'AbortError') $('rshare').textContent = '送れませんでした'; } // AbortErrorは、送るのをやめただけ
   };
 
   $('levels').onclick = e => { const b = e.target.closest('button'); if (b) location.hash = `${game.id}/${Number(b.dataset.i) + 1}`; };
@@ -372,7 +386,9 @@
   $('clear').onclick = () => {
     if (!sure) { sure = true; $('clear').textContent = 'もう一度押すと、全部消えます'; return; }
     try { localStorage.removeItem(KEY); } catch (_) {}
-    save = load(); showHome();
+    save = load();
+    if (!audio.on) change(() => { save.sound = false; }); // 音を消していた人に、次から急に鳴らさない
+    showHome();
   };
   if (/^https:\/\//.test(CONTACT_URL)) { $('contact').hidden = false; $('contact').firstChild.href = CONTACT_URL; }
 
@@ -384,7 +400,7 @@
       // #daily は今日、#daily/2026-12-20 はその日の面。先の日や正しくない日付は、今日にする
       const ok = isDay(number) && number >= FIRST_DAY && number <= dayKey();
       const t = ok ? dailyOf(number) : today();
-      game = t.game; daily = t;
+      game = t.game; daily = t; shown = t.key.slice(0, 7); // 終わった後のカレンダーは、この日の月を開く
       play(game.daily(t.seed, t.hard));
     } else if (name === 'calendar') showCalendar();
     else if (name === 'trophy') { chosen = null; showTrophies(); }

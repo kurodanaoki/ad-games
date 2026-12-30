@@ -99,7 +99,7 @@ GAMES.push({
 
   start(stage, level, api) {
     let tubes = makeWaterLevel(level);
-    let picked = null, over = false, timer = 0, hinted = 0;
+    let picked = null, over = false, hinted = false;
     const set = typeof level === 'object' ? level : WATER_LEVELS[level];
     // 「?」の面では、一番上に出てくるまで色が分からない。下から何段が隠れているかを試験管ごとに持つ
     const hidden = tubes.map(t => (set.secret ? t.length : 0));
@@ -281,7 +281,7 @@ GAMES.push({
           const n = tubes[a].length - next[a].length, c = tubes[a].at(-1);
           for (const j of [...jobs]) if ([j.a, j.b].some(k => k === a || k === i)) finishJob(j); // 同じ試験管がまだ動いていたら、先に終わらせる
           history.push(tubes); tubes = next; picked = null; tell(); api.moved();
-          if (!calm()) {
+          if (!calm() && spots.length) { // 開いた直後で、まだ場所を測っていなければ、動きは出さない
             // 見た目は、注ぐ前の姿から始める。続いた同じ色は、1つのかたまりとして流す
             const rows = shown(history.at(-1)[a], a);
             glass[a].rows = [...rows.slice(0, -n), [c, n, false]]; glass[i].rows = [...shown(history.at(-1)[i], i), [c, 0, false]];
@@ -292,7 +292,8 @@ GAMES.push({
       }
       if (waterDone(tubes)) {
         over = true;
-        timer = setTimeout(() => api.win(`${history.length}手でそろいました。${history.length <= set.par ? '' : `${set.par}手までなら星3つです。`}`, Math.max(1, (history.length <= set.par ? 3 : history.length <= set.par * 1.4 ? 2 : 1) - (hinted ? 1 : 0))), calm() ? 350 : 1250);
+        const stars = history.length <= set.par ? 3 : history.length <= set.par * 1.4 ? 2 : 1, less = hinted && stars > 1;
+        api.win(`${history.length}手でそろいました。${stars === 3 ? '' : `${set.par}手までなら星3つです。`}`, stars - less, { after: calm() ? 350 : 1250, hinted: less });
       }
       render();
       btn.focus({ preventScroll: true });
@@ -301,7 +302,7 @@ GAMES.push({
       if (over) return;
       const moves = solveWater(tubes, 3, 15000);
       picked = null;
-      if (moves) { hinted++; glow = moves[0]; api.status(`試験管${moves[0][0] + 1}から、試験管${moves[0][1] + 1}へ注ぎます。`); api.point(glow.map(i => box.children[i])); }
+      if (moves) { hinted = true; glow = moves[0]; api.status(`試験管${moves[0][0] + 1}から、試験管${moves[0][1] + 1}へ注ぎます。`); api.point(glow.map(i => box.children[i])); }
       else api.status(history.length ? 'ここからは解けないかもしれません。「1手戻す」で戻れます。' : 'ヒントが見つかりませんでした。');
       render();
     });
@@ -309,6 +310,6 @@ GAMES.push({
     render(); settle();
     const watch = new ResizeObserver(measure);
     watch.observe(stage);
-    return () => { clearTimeout(timer); watch.disconnect(); if (stopLoop) stopLoop(); };
+    return () => { watch.disconnect(); if (stopLoop) stopLoop(); };
   },
 });

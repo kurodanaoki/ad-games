@@ -49,7 +49,7 @@ GAMES.push({
   start(stage, level, api) {
     const { w, h, answer } = makeLineLevel(level), cells = w * h, goal = answer.length + 3; // goal: 星3つになる、線を引いた回数
     const ends = new Map(answer.flatMap((a, c) => [[a[0], c], [a.at(-1), c]]));   // 印のあるマス → 色の番号
-    let paths = answer.map(() => []), held = null, over = false, timer = 0, hints = 0, strokes = 0, cursor = 0, keys = false;
+    let paths = answer.map(() => []), held = null, over = false, hints = 0, strokes = 0, cursor = 0, keys = false;
     const history = [];
     stage.className = 'line';
     stage.innerHTML = `<div class="board" tabindex="0" role="application" aria-label="色つなぎの盤。矢印キーで動き、スペースキーで線を持つ、放す"><svg viewBox="0 0 ${w * 50} ${h * 50}" aria-hidden="true"></svg></div><p class="hide" aria-live="polite"></p>`;
@@ -94,7 +94,7 @@ GAMES.push({
       undo.disabled = !history.length || over;
       const used = cells - now.filter(c => c < 0).length, done = paths.filter((_, c) => joined(c)).length;
       if (done === paths.length && used < cells) api.status(`全部つながりました。あと${cells - used}マス、遠回りしてうめます。`);
-      else if (history.length || level !== 0) api.meter(['マス', used, `/ ${cells}`], [`${goal}回まで`], used / cells);
+      else if (history.length || level !== 0) api.meter(['マス', used, `/ ${cells}`], [`${strokes}/${goal}回`], used / cells);
       else api.status('同じ印を指でなぞってつなぎ、マスを全部うめます。');
     }
     // つながった線を、光が端から端まで走る
@@ -139,7 +139,7 @@ GAMES.push({
         // 全部うまった: 最後のマスから、波が広がる
         const [ex, ey] = px(paths[c].at(-1));
         if (!calm()) all.forEach(i => { const [x, y] = px(i); tints[i].animate([{ opacity: .34, scale: 1 }, { opacity: .95, scale: .86 }, { opacity: .34, scale: 1 }], { duration: 340, delay: 220 + Math.hypot(x - ex, y - ey) * 1.1 }); });
-        timer = setTimeout(() => api.win(`${strokes}回でうめました。${strokes <= goal && !hints ? '' : `ヒントなしで${goal}回以内なら星3つです。`}`, Math.max(1, (strokes <= goal ? 3 : 2) - hints)), calm() ? 450 : 1050);
+        api.win(`${strokes}回でうめました。${strokes <= goal && !hints ? '' : `ヒントなしで${goal}回以内なら星3つです。`}`, Math.max(1, (strokes <= goal ? 3 : 2) - hints), { after: calm() ? 450 : 1050 });
       }
       render();
     }
@@ -176,8 +176,8 @@ GAMES.push({
     const wrong = () => answer.findIndex((a, c) => { const p = paths[c].join(); return p !== a.join() && p !== [...a].reverse().join(); });
     // ヒント: 答えと違う線を1本、正しく引く。邪魔になる線は消す
     api.onHint(() => {
-      if (over) return;
-      const c = wrong();
+      release(); // 線を持ったまま押されたら、先に放す
+      const c = over ? -1 : wrong();
       if (c < 0) return;
       history.push(paths.map(p => [...p]));
       paths = paths.map((p, i) => (i !== c && p.some(x => answer[c].includes(x)) ? [] : p));
@@ -188,6 +188,5 @@ GAMES.push({
     // 遊び方: まだの線を1本、印から印までなぞって見せる
     api.guide(() => { const c = over ? -1 : wrong(); return c < 0 ? null : answer[c].map(i => () => { const r = svg.getBoundingClientRect(), k = r.width / (w * 50), [x, y] = px(i); return [r.x + x * k, r.y + y * k]; }); }, { drag: true });
     render();
-    return () => clearTimeout(timer);
   },
 });

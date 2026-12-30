@@ -196,8 +196,8 @@ function setText(el, text) {
   const out = [];
   for (const { segment: w } of new Intl.Segmenter('ja', { granularity: 'word' }).segment(text)) {
     const prev = out.at(-1);
-    // 助詞や約物は前の言葉に、数の単位は数字につなげる
-    if (prev && (/^[ぁ-んー、。！？」）\s]+$/.test(w) || /[「（\s\d×÷]$/.test(prev))) out[out.length - 1] += w; else out.push(w);
+    // 助詞や約物は前の言葉に、数の単位は数字につなげる。文が終わった後の言葉は、つなげない
+    if (prev && (/^[、。！？」）\s]+$/.test(w) || !/。\s*$/.test(prev) && (/^[ぁ-んー]+$/.test(w) || /[「（\s\d×÷+−]$/.test(prev)))) out[out.length - 1] += w; else out.push(w);
   }
   // 1文ごとに箱へ入れる。2文あるときは、まず文の切れ目で折れる
   const lines = [[]];

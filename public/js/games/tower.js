@@ -188,7 +188,8 @@ GAMES.push({
       if (now === towers.length) {
         busy = true;
         later(() => { const h = town.querySelector('.hero'); if (h) h.innerHTML = SPRITES.happy; h?.classList.add('joy'); }, 350);
-        later(() => api.win(`強さ${power}で塔を制覇しました。最高は${best}です。`, Math.max(1, (power >= best ? 3 : power >= best * 0.985 ? 2 : 1) - (hinted ? 1 : 0))), 1000);
+        const stars = power >= best ? 3 : power >= best * 0.985 ? 2 : 1, less = hinted && stars > 1;
+        api.win(`強さ${power}で塔を制覇しました。最高は${best}です。`, stars - less, { after: 1000, hinted: less });
         return;
       }
       // 勝てる階が1つも残っていなければ、そこで終わりにする。黙っていると、いつまでも考え続けてしまう
